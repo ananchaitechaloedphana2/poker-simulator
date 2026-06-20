@@ -49,6 +49,14 @@ export type SummaryResult = {
   allResults: SimulationResult[]
 }
 
+export type LockedBoard = {
+  flop1?: string
+  flop2?: string
+  flop3?: string
+  turn?: string
+  river?: string
+}
+
 const validRanks = ['2', '3', '4', '5', '6', '7', '8', '9', 't', 'j', 'q', 'k', 'a']
 const validSuits = ['s', 'h', 'd', 'c']
 
@@ -86,7 +94,14 @@ export function runOneSimulation(
   numberOfPlayers: number,
   heroCard1: string,
   heroCard2: string,
-  playerHands: { card1: string; card2: string }[]
+  playerHands: { card1: string; card2: string }[],
+  lockedBoard: {
+    flop1?: string
+    flop2?: string
+    flop3?: string
+    turn?: string
+    river?: string
+  } = {}
 ): SimulationResult {
   if (numberOfPlayers < 2 || numberOfPlayers > 9) {
     throw new Error('จำนวนผู้เล่นต้องอยู่ระหว่าง 2-9 คน')
@@ -99,9 +114,20 @@ export function runOneSimulation(
     cards: [parseCard(player.card1), parseCard(player.card2)],
   }))
 
+  const lockedBoardCards = [
+    lockedBoard.flop1,
+    lockedBoard.flop2,
+    lockedBoard.flop3,
+    lockedBoard.turn,
+    lockedBoard.river,
+  ]
+    .filter((card): card is string => Boolean(card?.trim()))
+    .map(parseCard)
+
   const lockedCards = [
     ...hero,
     ...allInPlayers.flatMap((player) => player.cards),
+    ...lockedBoardCards,
   ]
 
   validateDuplicateCards(lockedCards)
@@ -130,20 +156,29 @@ export function runOneSimulation(
   burnCards.push(deck.shift()!)
   const afterBurnBeforeFlop = deck.length
 
-  const flop = [deck.shift()!, deck.shift()!, deck.shift()!]
+  const flop = [
+    lockedBoard.flop1?.trim() ? parseCard(lockedBoard.flop1) : deck.shift()!,
+    lockedBoard.flop2?.trim() ? parseCard(lockedBoard.flop2) : deck.shift()!,
+    lockedBoard.flop3?.trim() ? parseCard(lockedBoard.flop3) : deck.shift()!,
+  ]
   const afterFlop = deck.length
 
   burnCards.push(deck.shift()!)
   const afterBurnBeforeTurn = deck.length
 
-  const turn = [deck.shift()!]
+  const turn = [
+    lockedBoard.turn?.trim() ? parseCard(lockedBoard.turn) : deck.shift()!,
+  ]
   const afterTurn = deck.length
 
   burnCards.push(deck.shift()!)
   const afterBurnBeforeRiver = deck.length
 
-  const river = [deck.shift()!]
+  const river = [
+    lockedBoard.river?.trim() ? parseCard(lockedBoard.river) : deck.shift()!,
+  ]
   const afterRiver = deck.length
+
   const board = [...flop, ...turn, ...river]
 
   const heroHand = evaluateSeven([...hero, ...board])
@@ -207,9 +242,10 @@ export function runManySimulations(
   numberOfPlayers: number,
   heroCard1: string,
   heroCard2: string,
-  playerHands: { card1: string; card2: string }[]
+  playerHands: { card1: string; card2: string }[],
+  lockedBoard: LockedBoard = {}
 ): SummaryResult {
-  if (runCount < 1 || runCount > 1000) {
+  if (runCount < 1 || runCount > 10000) {
     throw new Error('จำนวนรันต้องอยู่ระหว่าง 1-1000 ครั้ง')
   }
 
@@ -237,7 +273,8 @@ export function runManySimulations(
       numberOfPlayers,
       heroCard1,
       heroCard2,
-      playerHands
+      playerHands,
+      lockedBoard
     )
 
     latestResult = result

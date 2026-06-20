@@ -290,3 +290,78 @@ h1 {
 .export-btn:hover {
   background: rgba(255, 255, 255, 0.24);
 }
+
+.board-lock-panel {
+  margin-top: 24px;
+  padding: 20px;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+.board-lock-panel h2 {
+  margin-top: 0;
+  text-align: center;
+  color: #fff;
+}
+
+.board-lock-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 16px;
+  align-items: end;
+}
+
+.board-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.board-group label {
+  font-weight: 700;
+  text-align: center;
+}
+
+.clear-board-btn {
+  display: block;
+  margin: 16px auto 0;
+  padding: 10px 22px;
+  border: none;
+  border-radius: 999px;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.board-status {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+}
+
+.board-status div {
+  padding: 12px;
+  border-radius: 14px;
+  background: rgba(0, 0, 0, 0.22);
+  text-align: center;
+}
+
+.board-status span {
+  display: block;
+  font-size: 0.8rem;
+  opacity: 0.75;
+  margin-bottom: 4px;
+}
+
+.board-status strong {
+  display: block;
+  color: #ffffff;
+  font-size: 0.95rem;
+}
+
+.card-inputs input:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  background: rgba(255, 255, 255, 0.35);
+}

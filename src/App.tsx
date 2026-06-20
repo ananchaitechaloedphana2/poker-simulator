@@ -10,7 +10,13 @@ function App() {
   const [runCount, setRunCount] = useState(100)
   const [allInPlayers, setAllInPlayers] = useState(1)
   const [summary, setSummary] = useState<SummaryResult | null>(null)
-
+  const [lockedBoard, setLockedBoard] = useState({
+    flop1: '',
+    flop2: '',
+    flop3: '',
+    turn: '',
+    river: '',
+  })
   const [playerHands, setPlayerHands] = useState([{ card1: '7s', card2: '2h' }])
 
   function handleRun() {
@@ -21,7 +27,8 @@ function App() {
         numberOfPlayers,
         heroCard1,
         heroCard2,
-        playerHands
+        playerHands,
+        lockedBoard
       )
       setSummary(result)
     } catch (err) {
@@ -141,6 +148,73 @@ function App() {
     URL.revokeObjectURL(url)
   }
 
+  function getBoardStatus() {
+    const flopCards = [lockedBoard.flop1, lockedBoard.flop2, lockedBoard.flop3].filter(
+      (card) => card.trim()
+    )
+    const hasTurn = Boolean(lockedBoard.turn.trim())
+    const hasRiver = Boolean(lockedBoard.river.trim())
+
+    const lockedCards = [
+      ...flopCards,
+      lockedBoard.turn,
+      lockedBoard.river,
+    ].filter((card) => card.trim())
+
+    if (lockedCards.length === 0) {
+      return {
+        stage: 'Pre-Flop',
+        lockedText: '-',
+        randomText: 'Flop + Turn + River',
+        remainingText: '5 community cards',
+      }
+    }
+
+   if (flopCards.length > 0 && flopCards.length < 3) {
+  return {
+    stage: 'Partial Flop',
+    lockedText: flopCards.join(' '),
+    randomText: 'กรุณาใส่ Flop ให้ครบ 3 ใบก่อน',
+    remainingText: `${5 - flopCards.length} community cards`,
+  }
+}
+
+    if (!hasTurn) {
+      return {
+        stage: 'Flop',
+        lockedText: lockedCards.join(' '),
+        randomText: 'Turn + River',
+        remainingText: '2 community cards',
+      }
+    }
+
+    if (!hasRiver) {
+      return {
+        stage: 'Turn',
+        lockedText: lockedCards.join(' '),
+        randomText: 'River',
+        remainingText: '1 community card',
+      }
+    }
+
+    return {
+      stage: 'River',
+      lockedText: lockedCards.join(' '),
+      randomText: 'No random board cards',
+      remainingText: '0 community card',
+    }
+  }
+
+  const boardStatus = getBoardStatus()
+
+  const isFlopComplete =
+  Boolean(lockedBoard.flop1.trim()) &&
+  Boolean(lockedBoard.flop2.trim()) &&
+  Boolean(lockedBoard.flop3.trim())
+
+const canEditTurn = isFlopComplete
+const canEditRiver = isFlopComplete && Boolean(lockedBoard.turn.trim())
+
   return (
     <div className="container">
       <h1>Poker All-In Pre-Flop Simulator</h1>
@@ -218,6 +292,101 @@ function App() {
         </div>
       </section>
 
+      <section className="board-lock-panel">
+        <h2>Board Lock</h2>
+
+        <div className="board-lock-grid">
+          <div className="board-group">
+            <label>Flop</label>
+            <div className="card-inputs">
+              <input
+                placeholder="Flop 1"
+                value={lockedBoard.flop1}
+                onChange={(e) =>
+                  setLockedBoard({ ...lockedBoard, flop1: e.target.value })
+                }
+              />
+              <input
+                placeholder="Flop 2"
+                value={lockedBoard.flop2}
+                onChange={(e) =>
+                  setLockedBoard({ ...lockedBoard, flop2: e.target.value })
+                }
+              />
+              <input
+                placeholder="Flop 3"
+                value={lockedBoard.flop3}
+                onChange={(e) =>
+                  setLockedBoard({ ...lockedBoard, flop3: e.target.value })
+                }
+              />
+            </div>
+          </div>
+
+          <div className="board-group">
+            <label>Turn</label>
+            <div className="card-inputs">
+              <input
+  placeholder="Turn"
+  value={lockedBoard.turn}
+  disabled={!canEditTurn}
+  onChange={(e) =>
+    setLockedBoard({ ...lockedBoard, turn: e.target.value })
+  }
+/>
+            </div>
+          </div>
+
+          <div className="board-group">
+            <label>River</label>
+            <div className="card-inputs">
+              <input
+  placeholder="River"
+  value={lockedBoard.river}
+  disabled={!canEditRiver}
+  onChange={(e) =>
+    setLockedBoard({ ...lockedBoard, river: e.target.value })
+  }
+/>
+            </div>
+          </div>
+        </div>
+
+        <div className="board-status">
+          <div>
+            <span>Stage</span>
+            <strong>{boardStatus.stage}</strong>
+          </div>
+          <div>
+            <span>Locked Cards</span>
+            <strong>{boardStatus.lockedText}</strong>
+          </div>
+          <div>
+            <span>Random Remaining</span>
+            <strong>{boardStatus.randomText}</strong>
+          </div>
+          <div>
+            <span>To Random</span>
+            <strong>{boardStatus.remainingText}</strong>
+          </div>
+        </div>
+
+        <button
+          className="clear-board-btn"
+          type="button"
+          onClick={() =>
+            setLockedBoard({
+              flop1: '',
+              flop2: '',
+              flop3: '',
+              turn: '',
+              river: '',
+            })
+          }
+        >
+          Clear Board
+        </button>
+      </section>
       <button className="run-btn" onClick={handleRun}>
         Run Simulation
       </button>
