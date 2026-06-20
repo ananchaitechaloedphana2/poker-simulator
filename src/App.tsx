@@ -1,7 +1,30 @@
 import { useState } from 'react'
 import './App.css'
 import { runManySimulations, type SummaryResult } from './poker/simulator'
+import { PlayingCard } from './components/PlayingCard'
 
+function CardSlot({
+  value,
+  placeholder,
+  disabled = false,
+  onClick,
+}: {
+  value: string
+  placeholder: string
+  disabled?: boolean
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      className="card-slot"
+      disabled={disabled}
+      onClick={onClick}
+    >
+      {value ? <PlayingCard code={value} /> : <span>{placeholder}</span>}
+    </button>
+  )
+}
 function App() {
   const [heroCard1, setHeroCard1] = useState('As')
   const [heroCard2, setHeroCard2] = useState('Ah')
@@ -18,7 +41,8 @@ function App() {
     river: '',
   })
   const [playerHands, setPlayerHands] = useState([{ card1: '7s', card2: '2h' }])
-
+  const [pickerTarget, setPickerTarget] = useState<string | null>(null)
+  const [showRemainingDeck, setShowRemainingDeck] = useState(false)
   function handleRun() {
     try {
       setError('')
@@ -55,7 +79,7 @@ function App() {
   }
 
   const latestResult = summary?.latestResult
-
+  
   function handleExportCsv() {
     if (!summary) return
 
@@ -170,14 +194,14 @@ function App() {
       }
     }
 
-   if (flopCards.length > 0 && flopCards.length < 3) {
-  return {
-    stage: 'Partial Flop',
-    lockedText: flopCards.join(' '),
-    randomText: 'กรุณาใส่ Flop ให้ครบ 3 ใบก่อน',
-    remainingText: `${5 - flopCards.length} community cards`,
-  }
-}
+    if (flopCards.length > 0 && flopCards.length < 3) {
+      return {
+        stage: 'Partial Flop',
+        lockedText: flopCards.join(' '),
+        randomText: 'กรุณาใส่ Flop ให้ครบ 3 ใบก่อน',
+        remainingText: `${5 - flopCards.length} community cards`,
+      }
+    }
 
     if (!hasTurn) {
       return {
@@ -206,14 +230,169 @@ function App() {
   }
 
   const boardStatus = getBoardStatus()
+  const ranks = ['A', 'K', 'Q', 'J', 'T', '9', '8', '7', '6', '5', '4', '3', '2']
+  const suits = ['s', 'h', 'd', 'c']
+
+  const pickerCards = suits.flatMap((suit) =>
+    ranks.map((rank) => ({
+      code: `${rank}${suit}`,
+    }))
+  )
+
+  function getSelectedCards() {
+    return [
+      heroCard1,
+      heroCard2,
+      ...playerHands.flatMap((player) => [player.card1, player.card2]),
+      lockedBoard.flop1,
+      lockedBoard.flop2,
+      lockedBoard.flop3,
+      lockedBoard.turn,
+      lockedBoard.river,
+    ].filter((card) => card.trim())
+  }
+
+  function isCardUsed(cardCode: string) {
+    return getSelectedCards().includes(cardCode)
+  }
 
   const isFlopComplete =
-  Boolean(lockedBoard.flop1.trim()) &&
-  Boolean(lockedBoard.flop2.trim()) &&
-  Boolean(lockedBoard.flop3.trim())
+    Boolean(lockedBoard.flop1.trim()) &&
+    Boolean(lockedBoard.flop2.trim()) &&
+    Boolean(lockedBoard.flop3.trim())
 
-const canEditTurn = isFlopComplete
-const canEditRiver = isFlopComplete && Boolean(lockedBoard.turn.trim())
+  const canEditTurn = isFlopComplete
+  const canEditRiver = isFlopComplete && Boolean(lockedBoard.turn.trim())
+
+  function handlePickCard(cardCode: string) {
+    if (!pickerTarget) return
+    if (isCardUsed(cardCode)) return
+
+    switch (pickerTarget) {
+      case 'hero1':
+        setHeroCard1(cardCode)
+        break
+
+      case 'hero2':
+        setHeroCard2(cardCode)
+        break
+
+      case 'flop1':
+        setLockedBoard(prev => ({
+          ...prev,
+          flop1: cardCode,
+        }))
+        break
+
+      case 'flop2':
+        setLockedBoard(prev => ({
+          ...prev,
+          flop2: cardCode,
+        }))
+        break
+
+      case 'flop3':
+        setLockedBoard(prev => ({
+          ...prev,
+          flop3: cardCode,
+        }))
+        break
+
+      case 'turn':
+        setLockedBoard(prev => ({
+          ...prev,
+          turn: cardCode,
+        }))
+        break
+
+      case 'river':
+        setLockedBoard(prev => ({
+          ...prev,
+          river: cardCode,
+        }))
+        break
+      default:
+        if (pickerTarget.startsWith('player-')) {
+          const [, playerIndexText, cardKey] = pickerTarget.split('-')
+          const playerIndex = Number(playerIndexText)
+
+          setPlayerHands((prev) => {
+            const next = [...prev]
+            next[playerIndex] = {
+              ...next[playerIndex],
+              [cardKey]: cardCode,
+            }
+            return next
+          })
+        }
+        break
+    }
+
+    setPickerTarget(null)
+  }
+
+
+  function handleClearSelectedSlot() {
+    if (!pickerTarget) return
+
+    switch (pickerTarget) {
+      case 'hero1':
+        setHeroCard1('')
+        break
+      case 'hero2':
+        setHeroCard2('')
+        break
+      case 'flop1':
+        setLockedBoard((prev) => ({ ...prev, flop1: '' }))
+        break
+      case 'flop2':
+        setLockedBoard((prev) => ({ ...prev, flop2: '' }))
+        break
+      case 'flop3':
+        setLockedBoard((prev) => ({ ...prev, flop3: '' }))
+        break
+      case 'turn':
+        setLockedBoard((prev) => ({ ...prev, turn: '' }))
+        break
+      case 'river':
+        setLockedBoard((prev) => ({ ...prev, river: '' }))
+        break
+      default:
+        if (pickerTarget.startsWith('player-')) {
+          const [, playerIndexText, cardKey] = pickerTarget.split('-')
+          const playerIndex = Number(playerIndexText)
+
+          setPlayerHands((prev) => {
+            const next = [...prev]
+            next[playerIndex] = {
+              ...next[playerIndex],
+              [cardKey]: '',
+            }
+            return next
+          })
+        }
+        break
+    }
+
+    setPickerTarget(null)
+  }
+
+  function sortCardsForDisplay(cards: { code: string }[]) {
+  const rankOrder = ['A', 'K', 'Q', 'J', 'T', '9', '8', '7', '6', '5', '4', '3', '2']
+  const suitOrder = ['s', 'h', 'd', 'c']
+
+  return [...cards].sort((a, b) => {
+    const suitA = a.code[1].toLowerCase()
+    const suitB = b.code[1].toLowerCase()
+    const rankA = a.code[0].toUpperCase()
+    const rankB = b.code[0].toUpperCase()
+
+    const suitDiff = suitOrder.indexOf(suitA) - suitOrder.indexOf(suitB)
+    if (suitDiff !== 0) return suitDiff
+
+    return rankOrder.indexOf(rankA) - rankOrder.indexOf(rankB)
+  })
+}
 
   return (
     <div className="container">
@@ -260,8 +439,16 @@ const canEditRiver = isFlopComplete && Boolean(lockedBoard.turn.trim())
         <div className="hand-card hero-card">
           <h2>Hero</h2>
           <div className="card-inputs">
-            <input value={heroCard1} onChange={(e) => setHeroCard1(e.target.value)} />
-            <input value={heroCard2} onChange={(e) => setHeroCard2(e.target.value)} />
+            <CardSlot
+              value={heroCard1}
+              placeholder="Card 1"
+              onClick={() => setPickerTarget('hero1')}
+            />
+            <CardSlot
+              value={heroCard2}
+              placeholder="Card 2"
+              onClick={() => setPickerTarget('hero2')}
+            />
           </div>
         </div>
 
@@ -270,7 +457,7 @@ const canEditRiver = isFlopComplete && Boolean(lockedBoard.turn.trim())
             <div className="hand-card" key={index}>
               <h2>Player {index + 1}</h2>
               <div className="card-inputs">
-                <input
+                {/* <input
                   value={player.card1}
                   onChange={(e) => {
                     const next = [...playerHands]
@@ -285,6 +472,16 @@ const canEditRiver = isFlopComplete && Boolean(lockedBoard.turn.trim())
                     next[index] = { ...next[index], card2: e.target.value }
                     setPlayerHands(next)
                   }}
+                /> */}
+                <CardSlot
+                  value={player.card1}
+                  placeholder="player card1"
+                  onClick={() => setPickerTarget(`player-${index}-card1`)}
+                />
+                <CardSlot
+                  value={player.card2}
+                  placeholder="player card2"
+                  onClick={() => setPickerTarget(`player-${index}-card2`)}
                 />
               </div>
             </div>
@@ -299,7 +496,7 @@ const canEditRiver = isFlopComplete && Boolean(lockedBoard.turn.trim())
           <div className="board-group">
             <label>Flop</label>
             <div className="card-inputs">
-              <input
+              {/* <input
                 placeholder="Flop 1"
                 value={lockedBoard.flop1}
                 onChange={(e) =>
@@ -319,35 +516,50 @@ const canEditRiver = isFlopComplete && Boolean(lockedBoard.turn.trim())
                 onChange={(e) =>
                   setLockedBoard({ ...lockedBoard, flop3: e.target.value })
                 }
-              />
+              /> */}
+              <CardSlot value={lockedBoard.flop1} placeholder="Flop 1" onClick={() => setPickerTarget('flop1')} />
+              <CardSlot value={lockedBoard.flop2} placeholder="Flop 2" onClick={() => setPickerTarget('flop2')} />
+              <CardSlot value={lockedBoard.flop3} placeholder="Flop 3" onClick={() => setPickerTarget('flop3')} />
             </div>
           </div>
 
           <div className="board-group">
             <label>Turn</label>
             <div className="card-inputs">
-              <input
-  placeholder="Turn"
-  value={lockedBoard.turn}
-  disabled={!canEditTurn}
-  onChange={(e) =>
-    setLockedBoard({ ...lockedBoard, turn: e.target.value })
-  }
-/>
+              {/* <input
+                placeholder="Turn"
+                value={lockedBoard.turn}
+                disabled={!canEditTurn}
+                onChange={(e) =>
+                  setLockedBoard({ ...lockedBoard, turn: e.target.value })
+                }
+              /> */}
+              <CardSlot
+                value={lockedBoard.turn}
+                placeholder="Turn"
+                disabled={!canEditTurn}
+                onClick={() => setPickerTarget('turn')}
+              />
             </div>
           </div>
 
           <div className="board-group">
             <label>River</label>
             <div className="card-inputs">
-              <input
-  placeholder="River"
-  value={lockedBoard.river}
-  disabled={!canEditRiver}
-  onChange={(e) =>
-    setLockedBoard({ ...lockedBoard, river: e.target.value })
-  }
-/>
+              {/* <input
+                placeholder="River"
+                value={lockedBoard.river}
+                disabled={!canEditRiver}
+                onChange={(e) =>
+                  setLockedBoard({ ...lockedBoard, river: e.target.value })
+                }
+              /> */}
+              <CardSlot
+                value={lockedBoard.river}
+                placeholder="River"
+                disabled={!canEditRiver}
+                onClick={() => setPickerTarget('river')}
+              />
             </div>
           </div>
         </div>
@@ -441,48 +653,126 @@ const canEditRiver = isFlopComplete && Boolean(lockedBoard.turn.trim())
         <section className="latest-card">
           <h3>🎴 Latest Run</h3>
 
-          <div className="latest-grid">
+          <div className="latest-grid latest-grid-new">
             <div>
               <h4>All-In Hands</h4>
-              <p>Hero: {latestResult.hero.map((card) => card.code).join(' ')}</p>
+              <p>Hero</p>
+              <div className="card-row">
+                {latestResult.hero.map((card) => (
+                  <PlayingCard key={card.code} code={card.code} />
+                ))}
+              </div>
               {latestResult.allInPlayers.map((player) => (
-                <p key={player.name}>
-                  {player.name}: {player.cards.map((card) => card.code).join(' ')}
-                </p>
+                <div key={player.name}>
+                  <p>{player.name}</p>
+                  <div className="card-row">
+                    {player.cards.map((card) => (
+                      <PlayingCard key={card.code} code={card.code} />
+                    ))}
+                  </div>
+                </div>
               ))}
             </div>
 
-            <div>
+            <div className="board-section">
               <h4>Board</h4>
-              <p>Burn: {latestResult.burnCards.map((card) => card.code).join(' ')}</p>
-              <p>Flop: {latestResult.flop.map((card) => card.code).join(' ')}</p>
-              <p>Turn: {latestResult.turn.map((card) => card.code).join(' ')}</p>
-              <p>River: {latestResult.river.map((card) => card.code).join(' ')}</p>
-              <p>Board: {latestResult.board.map((card) => card.code).join(' ')}</p>
+
+              <div className="board-flow">
+                <div className="burn-step">
+                  <p>Burn</p>
+                  <div className="disabled-card-row">
+                    <PlayingCard code={latestResult.burnCards[0].code} />
+                  </div>
+                </div>
+
+                <div className="street-step flop-step">
+                  <p>Flop</p>
+                  <div className="card-row">
+                    {latestResult.flop.map((card) => (
+                      <PlayingCard key={card.code} code={card.code} />
+                    ))}
+                  </div>
+                </div>
+
+                <div className="burn-step">
+                  <p>Burn</p>
+                  <div className="disabled-card-row">
+                    <PlayingCard code={latestResult.burnCards[1].code} />
+                  </div>
+                </div>
+
+                <div className="street-step turn-step">
+                  <p>Turn</p>
+                  <div className="card-row">
+                    {latestResult.turn.map((card) => (
+                      <PlayingCard key={card.code} code={card.code} />
+                    ))}
+                  </div>
+                </div>
+
+                <div className="burn-step">
+                  <p>Burn</p>
+                  <div className="disabled-card-row">
+                    <PlayingCard code={latestResult.burnCards[2].code} />
+                  </div>
+                </div>
+
+                <div className="street-step river-step">
+                  <p>River</p>
+                  <div className="card-row">
+                    {latestResult.river.map((card) => (
+                      <PlayingCard key={card.code} code={card.code} />
+                    ))}
+                  </div>
+                </div>
+              </div>
             </div>
 
-            <div>
-              <h4>Result</h4>
-              <p>Hero Hand: {latestResult.heroHand.name}</p>
-              <p>Winner: {latestResult.winners.join(', ')}</p>
-              {latestResult.playerResults.map((player) => (
-                <p key={player.name}>
-                  {player.name}: {player.hand.name} - {player.status}
+            <div className="bottom-info-row">
+              <div className="result-section">
+                <h4>Result</h4>
+
+                <p>Hero Hand: {latestResult.heroHand.name}</p>
+
+                <p>
+                  Winner:{' '}
+                  <span className="win-text">
+                    {latestResult.winners.join(', ')}
+                  </span>
                 </p>
-              ))}
+
+                {latestResult.playerResults.map((player) => (
+                  <p key={player.name}>
+                    {player.name}: {player.hand.name} -{' '}
+                    <span className={player.status === 'WIN' ? 'win-text' : 'lose-text'}>
+                      {player.status}
+                    </span>
+                  </p>
+                ))}
+              </div>
+
+              <div className="deck-section">
+                <h4>Deck Count</h4>
+
+                <div className="deck-count-grid">
+                  <div><span>After Locked</span><strong>{latestResult.deckCounts.afterLockedCards}</strong></div>
+                  <div><span>After Random</span><strong>{latestResult.deckCounts.afterRandomPlayers}</strong></div>
+                  <div><span>Burn Flop</span><strong>{latestResult.deckCounts.afterBurnBeforeFlop}</strong></div>
+                  <div><span>After Flop</span><strong>{latestResult.deckCounts.afterFlop}</strong></div>
+                  <div><span>Burn Turn</span><strong>{latestResult.deckCounts.afterBurnBeforeTurn}</strong></div>
+                  <div><span>After Turn</span><strong>{latestResult.deckCounts.afterTurn}</strong></div>
+                  <div><span>Burn River</span><strong>{latestResult.deckCounts.afterBurnBeforeRiver}</strong></div>
+                  <div><span>After River</span><strong>{latestResult.deckCounts.afterRiver}</strong></div>
+                </div>
+                <button
+                  className="view-deck-btn"
+                  onClick={() => setShowRemainingDeck(true)}
+                >
+                  View Remaining Deck
+                </button>
+              </div>
             </div>
 
-            <div>
-              <h4>Deck Count</h4>
-              <p>After Locked: {latestResult.deckCounts.afterLockedCards}</p>
-              <p>After Random: {latestResult.deckCounts.afterRandomPlayers}</p>
-              <p>After Burn Flop: {latestResult.deckCounts.afterBurnBeforeFlop}</p>
-              <p>After Flop: {latestResult.deckCounts.afterFlop}</p>
-              <p>After Burn Turn: {latestResult.deckCounts.afterBurnBeforeTurn}</p>
-              <p>After Turn: {latestResult.deckCounts.afterTurn}</p>
-              <p>After Burn River: {latestResult.deckCounts.afterBurnBeforeRiver}</p>
-              <p>After River: {latestResult.deckCounts.afterRiver}</p>
-            </div>
           </div>
 
           {latestResult.randomPlayers.length > 0 && (
@@ -490,9 +780,14 @@ const canEditRiver = isFlopComplete && Boolean(lockedBoard.turn.trim())
               <h4>Random Players</h4>
               <div className="random-grid">
                 {latestResult.randomPlayers.map((player) => (
-                  <span key={player.name}>
-                    {player.name}: {player.cards.map((card) => card.code).join(' ')}
-                  </span>
+                  <div className="random-player-card" key={player.name}>
+                    <span>{player.name}</span>
+                    <div className="card-row disabled-card-row">
+                      {player.cards.map((card) => (
+                        <PlayingCard key={card.code} code={card.code} />
+                      ))}
+                    </div>
+                  </div>
                 ))}
               </div>
             </div>
@@ -521,6 +816,78 @@ const canEditRiver = isFlopComplete && Boolean(lockedBoard.turn.trim())
           </div>
         </section>
       )}
+
+      {pickerTarget && (
+        <div className="card-picker-backdrop" onClick={() => setPickerTarget(null)}>
+          <div className="card-picker-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="card-picker-header">
+              <h3>Select Card</h3>
+              <button type="button" onClick={() => setPickerTarget(null)}>
+                ✕
+              </button>
+            </div>
+
+            <div className="picker-grid">
+              {pickerCards.map((card) => {
+                const used = isCardUsed(card.code)
+
+                return (
+                  <button
+                    key={card.code}
+                    type="button"
+                    disabled={used}
+                    className={used ? 'used-card-button' : ''}
+                    onClick={() => handlePickCard(card.code)}
+                  >
+                    <PlayingCard code={card.code} />
+                  </button>
+                )
+              })}
+            </div>
+            <button
+              type="button"
+              className="clear-board-btn"
+              onClick={handleClearSelectedSlot}
+            >
+              Clear Slot
+            </button>
+          </div>
+        </div>
+      )}
+
+      {
+        showRemainingDeck &&
+        latestResult?.remainingDeck && (
+          <div
+            className="card-picker-backdrop"
+            onClick={() => setShowRemainingDeck(false)}
+          >
+            <div
+              className="card-picker-modal"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="card-picker-header">
+                <h3>
+                  Remaining Deck ({latestResult.remainingDeck.length} cards)
+                </h3>
+
+                <button onClick={() => setShowRemainingDeck(false)}>
+                  ✕
+                </button>
+              </div>
+
+              <div className="remaining-deck-grid">
+                {sortCardsForDisplay(latestResult.remainingDeck).map((card) => (
+                  <PlayingCard
+                    key={card.code}
+                    code={card.code}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+        )
+      }
     </div>
   )
 }

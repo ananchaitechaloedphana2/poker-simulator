@@ -31,6 +31,7 @@ export type SimulationResult = {
   heroHand: EvaluatedHand
   playerResults: PlayerResult[]
   winners: string[]
+  remainingDeck: Card[]
 }
 
 export type PlayerResult = {
@@ -232,6 +233,7 @@ export function runOneSimulation(
       afterBurnBeforeRiver,
       afterRiver,
     },
+    remainingDeck: deck,
   }
 
 
