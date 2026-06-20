@@ -39,6 +39,16 @@ export type PlayerResult = {
   hand: EvaluatedHand
   status: 'WIN' | 'LOSE' | 'TIE'
 }
+
+export type SummaryResult = {
+  totalRuns: number
+  winCounts: Record<string, number>
+  tieCount: number
+  maxWinStreaks: Record<string, number>
+  latestResult: SimulationResult
+  allResults: SimulationResult[]
+}
+
 const validRanks = ['2', '3', '4', '5', '6', '7', '8', '9', 't', 'j', 'q', 'k', 'a']
 const validSuits = ['s', 'h', 'd', 'c']
 
@@ -145,26 +155,26 @@ export function runOneSimulation(
   }))
 
   const allContestants = [
-  {
-    name: 'Hero',
-    cards: hero,
-    hand: heroHand,
-  },
-  ...playerResultsWithoutStatus,
-]
+    {
+      name: 'Hero',
+      cards: hero,
+      hand: heroHand,
+    },
+    ...playerResultsWithoutStatus,
+  ]
 
-const bestHand = allContestants.reduce((best, current) => {
-  return compareHands(current.hand, best.hand) > 0 ? current : best
-})
+  const bestHand = allContestants.reduce((best, current) => {
+    return compareHands(current.hand, best.hand) > 0 ? current : best
+  })
 
-const winners = allContestants
-  .filter((player) => compareHands(player.hand, bestHand.hand) === 0)
-  .map((player) => player.name)
+  const winners = allContestants
+    .filter((player) => compareHands(player.hand, bestHand.hand) === 0)
+    .map((player) => player.name)
 
-const playerResults: PlayerResult[] = playerResultsWithoutStatus.map((player) => ({
-  ...player,
-  status: winners.includes(player.name) ? 'WIN' : 'LOSE',
-}))
+  const playerResults: PlayerResult[] = playerResultsWithoutStatus.map((player) => ({
+    ...player,
+    status: winners.includes(player.name) ? 'WIN' : 'LOSE',
+  }))
   return {
     hero,
     allInPlayers,
@@ -187,5 +197,78 @@ const playerResults: PlayerResult[] = playerResultsWithoutStatus.map((player) =>
       afterBurnBeforeRiver,
       afterRiver,
     },
+  }
+
+
+}
+
+export function runManySimulations(
+  runCount: number,
+  numberOfPlayers: number,
+  heroCard1: string,
+  heroCard2: string,
+  playerHands: { card1: string; card2: string }[]
+): SummaryResult {
+  if (runCount < 1 || runCount > 1000) {
+    throw new Error('จำนวนรันต้องอยู่ระหว่าง 1-1000 ครั้ง')
+  }
+
+  const winCounts: Record<string, number> = {
+    Hero: 0,
+  }
+
+  playerHands.forEach((_, index) => {
+    winCounts[`Player ${index + 1}`] = 0
+  })
+
+  const currentWinStreaks: Record<string, number> = {}
+  const maxWinStreaks: Record<string, number> = {}
+
+  Object.keys(winCounts).forEach((name) => {
+    currentWinStreaks[name] = 0
+    maxWinStreaks[name] = 0
+  })
+
+  let tieCount = 0
+  let latestResult: SimulationResult
+  const allResults: SimulationResult[] = []
+  for (let i = 0; i < runCount; i++) {
+    const result = runOneSimulation(
+      numberOfPlayers,
+      heroCard1,
+      heroCard2,
+      playerHands
+    )
+
+    latestResult = result
+    allResults.push(result)
+    if (result.winners.length > 1) {
+      tieCount++
+    }
+
+    result.winners.forEach((winner) => {
+      winCounts[winner] = (winCounts[winner] || 0) + 1
+    })
+
+    Object.keys(winCounts).forEach((name) => {
+      if (result.winners.length === 1 && result.winners[0] === name) {
+        currentWinStreaks[name]++
+        maxWinStreaks[name] = Math.max(
+          maxWinStreaks[name],
+          currentWinStreaks[name]
+        )
+      } else {
+        currentWinStreaks[name] = 0
+      }
+    })
+  }
+
+  return {
+    totalRuns: runCount,
+    winCounts,
+    tieCount,
+    maxWinStreaks,
+    latestResult: latestResult!,
+    allResults,
   }
 }

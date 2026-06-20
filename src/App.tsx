@@ -1,58 +1,156 @@
 import { useState } from 'react'
 import './App.css'
-import { runOneSimulation, type SimulationResult } from './poker/simulator'
+import { runManySimulations, type SummaryResult } from './poker/simulator'
 
 function App() {
   const [heroCard1, setHeroCard1] = useState('As')
   const [heroCard2, setHeroCard2] = useState('Ah')
-  // const [player1Card1, setPlayer1Card1] = useState('7s')
-  // const [player1Card2, setPlayer1Card2] = useState('2h')
-  const [result, setResult] = useState<SimulationResult | null>(null)
   const [error, setError] = useState('')
   const [numberOfPlayers, setNumberOfPlayers] = useState(6)
+  const [runCount, setRunCount] = useState(100)
   const [allInPlayers, setAllInPlayers] = useState(1)
-  const [playerHands, setPlayerHands] = useState([
-    { card1: '7s', card2: '2h' },
-  ])
+  const [summary, setSummary] = useState<SummaryResult | null>(null)
+
+  const [playerHands, setPlayerHands] = useState([{ card1: '7s', card2: '2h' }])
+
   function handleRun() {
     try {
       setError('')
-      const simulation = runOneSimulation(
+      const result = runManySimulations(
+        runCount,
         numberOfPlayers,
         heroCard1,
         heroCard2,
         playerHands
       )
-      setResult(simulation)
+      setSummary(result)
     } catch (err) {
-      setResult(null)
+      setSummary(null)
       setError(err instanceof Error ? err.message : 'Unknown error')
     }
   }
+
   function handleAllInPlayersChange(value: number) {
     setAllInPlayers(value)
-
     setPlayerHands((prev) => {
       const next = [...prev]
-
-      while (next.length < value) {
-        next.push({ card1: '', card2: '' })
-      }
-
+      while (next.length < value) next.push({ card1: '', card2: '' })
       return next.slice(0, value)
     })
+  }
+
+  function handleNumberOfPlayersChange(value: number) {
+    setNumberOfPlayers(value)
+    const maxAllInPlayers = value - 1
+    if (allInPlayers > maxAllInPlayers) {
+      handleAllInPlayersChange(maxAllInPlayers)
+    }
+  }
+
+  const latestResult = summary?.latestResult
+
+  function handleExportCsv() {
+    if (!summary) return
+
+    const summaryRows = [
+      ['===== SUMMARY ====='],
+      ['Generated At', new Date().toLocaleString()],
+      ['Total Runs', summary.totalRuns],
+      ['Tie Rounds', summary.tieCount],
+      [],
+      ['===== EQUITY ====='],
+    ]
+
+    Object.entries(summary.winCounts).forEach(([name, wins]) => {
+      summaryRows.push([
+        `${name} Win`,
+        wins,
+        `${((wins / summary.totalRuns) * 100).toFixed(2)}%`,
+      ])
+    })
+
+    summaryRows.push([])
+    summaryRows.push(['===== MAX WIN STREAK ====='])
+
+    Object.entries(summary.maxWinStreaks).forEach(([name, streak]) => {
+      summaryRows.push([`${name} Max Win Streak`, streak])
+    })
+
+    const headers = [
+      'Run',
+      'Hero',
+      'AllInPlayers',
+      'RandomPlayers',
+      'Board',
+      'BurnCards',
+      'Winner',
+      'HeroHand',
+      'PlayerResults',
+    ]
+
+    const detailRows = summary.allResults.map((run, index) => [
+      index + 1,
+      run.hero.map((card) => card.code).join(' '),
+      run.allInPlayers
+        .map((player) => `${player.name}:${player.cards.map((card) => card.code).join(' ')}`)
+        .join(' | '),
+      run.randomPlayers
+        .map((player) => `${player.name}:${player.cards.map((card) => card.code).join(' ')}`)
+        .join(' | '),
+      run.board.map((card) => card.code).join(' '),
+      run.burnCards.map((card) => card.code).join(' '),
+      run.winners.join(' | '),
+      run.heroHand.name,
+      run.playerResults
+        .map((player) => `${player.name}:${player.hand.name}:${player.status}`)
+        .join(' | '),
+    ])
+
+    const csvRows = [
+      ...summaryRows,
+      [],
+      ['===== DETAIL ====='],
+      [],
+      headers,
+      ...detailRows,
+    ]
+
+    const csvContent = csvRows
+      .map((row) =>
+        row
+          .map((value) => {
+            const text = String(value ?? '')
+            const safeText = text.startsWith('=') ? `'${text}` : text
+            return `"${safeText.replaceAll('"', '""')}"`
+          })
+          .join(',')
+      )
+      .join('\n')
+
+    const blob = new Blob([csvContent], {
+      type: 'text/csv;charset=utf-8;',
+    })
+
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+
+    link.href = url
+    link.download = `poker-simulation-${summary.totalRuns}-runs.csv`
+    link.click()
+
+    URL.revokeObjectURL(url)
   }
 
   return (
     <div className="container">
       <h1>Poker All-In Pre-Flop Simulator</h1>
 
-      <div className="panel">
+      <section className="top-panel">
         <div className="field">
-          <label>Number of Players</label>
+          <label>Players</label>
           <select
             value={numberOfPlayers}
-            onChange={(e) => setNumberOfPlayers(Number(e.target.value))}
+            onChange={(e) => handleNumberOfPlayersChange(Number(e.target.value))}
           >
             {[...Array(8)].map((_, i) => (
               <option key={i + 2}>{i + 2}</option>
@@ -62,7 +160,13 @@ function App() {
 
         <div className="field">
           <label>Run Count</label>
-          <input type="number" defaultValue={100} />
+          <input
+            type="number"
+            min={1}
+            max={1000}
+            value={runCount}
+            onChange={(e) => setRunCount(Number(e.target.value))}
+          />
         </div>
 
         <div className="field">
@@ -76,101 +180,178 @@ function App() {
             ))}
           </select>
         </div>
-      </div>
+      </section>
 
-      <div className="card-section">
-        <h2>Hero</h2>
-        <input value={heroCard1} onChange={(e) => setHeroCard1(e.target.value)} />
-        <input value={heroCard2} onChange={(e) => setHeroCard2(e.target.value)} />
-      </div>
-
-      <div className="card-section">
-        {playerHands.map((player, index) => (
-          <div className="card-section" key={index}>
-            <h2>Player {index + 1}</h2>
-
-            <input
-              value={player.card1}
-              onChange={(e) => {
-                const next = [...playerHands]
-                next[index].card1 = e.target.value
-                setPlayerHands(next)
-              }}
-            />
-
-            <input
-              value={player.card2}
-              onChange={(e) => {
-                const next = [...playerHands]
-                next[index].card2 = e.target.value
-                setPlayerHands(next)
-              }}
-            />
+      <section className="hands-panel">
+        <div className="hand-card hero-card">
+          <h2>Hero</h2>
+          <div className="card-inputs">
+            <input value={heroCard1} onChange={(e) => setHeroCard1(e.target.value)} />
+            <input value={heroCard2} onChange={(e) => setHeroCard2(e.target.value)} />
           </div>
-        ))}
-      </div>
+        </div>
+
+        <div className="players-grid">
+          {playerHands.map((player, index) => (
+            <div className="hand-card" key={index}>
+              <h2>Player {index + 1}</h2>
+              <div className="card-inputs">
+                <input
+                  value={player.card1}
+                  onChange={(e) => {
+                    const next = [...playerHands]
+                    next[index] = { ...next[index], card1: e.target.value }
+                    setPlayerHands(next)
+                  }}
+                />
+                <input
+                  value={player.card2}
+                  onChange={(e) => {
+                    const next = [...playerHands]
+                    next[index] = { ...next[index], card2: e.target.value }
+                    setPlayerHands(next)
+                  }}
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
 
       <button className="run-btn" onClick={handleRun}>
         Run Simulation
       </button>
 
-      <div className="result-box">
-        {error && <p className="error">{error}</p>}
+      {summary && (
+        <button className="export-btn" onClick={handleExportCsv}>
+          Export CSV
+        </button>
+      )}
 
-        {result ? (
-          <div>
-            <p>Hero: {result.hero.map((card) => card.code).join(' ')}</p>
-            {result.allInPlayers.map((player) => (
-              <p key={player.name}>
-                {player.name}: {player.cards.map((card) => card.code).join(' ')}
-              </p>
-            ))}
-            {result.randomPlayers.length > 0 && (
-              <>
-                <hr />
-                <p>Random Players</p>
-                {result.randomPlayers.map((player) => (
-                  <p key={player.name}>
-                    {player.name}: {player.cards.map((card) => card.code).join(' ')}
-                  </p>
-                ))}
-              </>
-            )}
-            <hr />
+      {error && <div className="error-box">{error}</div>}
 
-            <p>Burn Cards: {result.burnCards.map((card) => card.code).join(' ')}</p>
-            <p>Flop: {result.flop.map((card) => card.code).join(' ')}</p>
-            <p>Turn: {result.turn.map((card) => card.code).join(' ')}</p>
-            <p>River: {result.river.map((card) => card.code).join(' ')}</p>
-            <p>Board: {result.board.map((card) => card.code).join(' ')}</p>
-
-            <hr />
-            <p>Hero Hand: {result.heroHand.name}</p>
-            <p>
-              Winner:{' '}
-              {result.winners.length > 0
-                ? result.winners.join(', ')
-                : 'Tie'}
-            </p>
-
-            {result.playerResults.map((player) => (
-              <p key={player.name}>
-                {player.name}: {player.hand.name} - {player.status}
-              </p>
-            ))}
-            <p>After Locked Cards: {result.deckCounts.afterLockedCards}</p>
-            <p>After Random Players: {result.deckCounts.afterRandomPlayers}</p>
-            <p>After Burn Before Flop: {result.deckCounts.afterBurnBeforeFlop}</p>
-            <p>After Flop: {result.deckCounts.afterFlop}</p>
-            <p>After Burn Before Turn: {result.deckCounts.afterBurnBeforeTurn}</p>
-            <p>After Turn: {result.deckCounts.afterTurn}</p>
-            <p>After Burn Before River: {result.deckCounts.afterBurnBeforeRiver}</p>
-            <p>After River: {result.deckCounts.afterRiver}</p>
+      {summary && (
+        <section className="dashboard">
+          <div className="dashboard-card">
+            <h3>📊 Summary</h3>
+            <div className="stat-row">
+              <span>Total Runs</span>
+              <strong>{summary.totalRuns}</strong>
+            </div>
+            <div className="stat-row">
+              <span>Tie Rounds</span>
+              <strong>{summary.tieCount}</strong>
+            </div>
           </div>
-        ) : (
-          !error && <p>Result will appear here</p>
-        )}
-      </div>
+
+          <div className="dashboard-card">
+            <h3>📈 Equity</h3>
+            {Object.entries(summary.winCounts).map(([name, count]) => (
+              <div className="stat-row" key={name}>
+                <span>{name}</span>
+                <strong>
+                  {count} ครั้ง ({((count / summary.totalRuns) * 100).toFixed(2)}%)
+                </strong>
+              </div>
+            ))}
+          </div>
+
+          <div className="dashboard-card">
+            <h3>🔥 Max Win Streak</h3>
+            {Object.entries(summary.maxWinStreaks).map(([name, streak]) => (
+              <div className="stat-row" key={name}>
+                <span>{name}</span>
+                <strong>{streak} ครั้ง</strong>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {latestResult && (
+        <section className="latest-card">
+          <h3>🎴 Latest Run</h3>
+
+          <div className="latest-grid">
+            <div>
+              <h4>All-In Hands</h4>
+              <p>Hero: {latestResult.hero.map((card) => card.code).join(' ')}</p>
+              {latestResult.allInPlayers.map((player) => (
+                <p key={player.name}>
+                  {player.name}: {player.cards.map((card) => card.code).join(' ')}
+                </p>
+              ))}
+            </div>
+
+            <div>
+              <h4>Board</h4>
+              <p>Burn: {latestResult.burnCards.map((card) => card.code).join(' ')}</p>
+              <p>Flop: {latestResult.flop.map((card) => card.code).join(' ')}</p>
+              <p>Turn: {latestResult.turn.map((card) => card.code).join(' ')}</p>
+              <p>River: {latestResult.river.map((card) => card.code).join(' ')}</p>
+              <p>Board: {latestResult.board.map((card) => card.code).join(' ')}</p>
+            </div>
+
+            <div>
+              <h4>Result</h4>
+              <p>Hero Hand: {latestResult.heroHand.name}</p>
+              <p>Winner: {latestResult.winners.join(', ')}</p>
+              {latestResult.playerResults.map((player) => (
+                <p key={player.name}>
+                  {player.name}: {player.hand.name} - {player.status}
+                </p>
+              ))}
+            </div>
+
+            <div>
+              <h4>Deck Count</h4>
+              <p>After Locked: {latestResult.deckCounts.afterLockedCards}</p>
+              <p>After Random: {latestResult.deckCounts.afterRandomPlayers}</p>
+              <p>After Burn Flop: {latestResult.deckCounts.afterBurnBeforeFlop}</p>
+              <p>After Flop: {latestResult.deckCounts.afterFlop}</p>
+              <p>After Burn Turn: {latestResult.deckCounts.afterBurnBeforeTurn}</p>
+              <p>After Turn: {latestResult.deckCounts.afterTurn}</p>
+              <p>After Burn River: {latestResult.deckCounts.afterBurnBeforeRiver}</p>
+              <p>After River: {latestResult.deckCounts.afterRiver}</p>
+            </div>
+          </div>
+
+          {latestResult.randomPlayers.length > 0 && (
+            <div className="random-box">
+              <h4>Random Players</h4>
+              <div className="random-grid">
+                {latestResult.randomPlayers.map((player) => (
+                  <span key={player.name}>
+                    {player.name}: {player.cards.map((card) => card.code).join(' ')}
+                  </span>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {summary && (
+        <section className="run-history-card">
+          <h3>🧾 Run History</h3>
+
+          <div className="run-history-list">
+            {summary.allResults.map((run, index) => (
+              <div className="run-history-item" key={index}>
+                <strong>Run #{index + 1}</strong>
+
+                <span>
+                  Board: {run.board.map((card) => card.code).join(' ')}
+                </span>
+
+                <span>
+                  Winner: {run.winners.join(', ')}
+                </span>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   )
 }
