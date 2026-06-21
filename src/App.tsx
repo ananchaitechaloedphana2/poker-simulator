@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import './App.css'
-import { runManySimulations, type SummaryResult } from './poker/simulator'
+import { runManySimulations, type SummaryResult, type SimulationResult } from './poker/simulator'
 import { PlayingCard } from './components/PlayingCard'
 
 function CardSlot({
@@ -43,9 +43,13 @@ function App() {
   const [playerHands, setPlayerHands] = useState([{ card1: '7s', card2: '2h' }])
   const [pickerTarget, setPickerTarget] = useState<string | null>(null)
   const [showRemainingDeck, setShowRemainingDeck] = useState(false)
+  const [selectedRun, setSelectedRun] = useState<SimulationResult | null>(null)
+  const [selectedRunIndex, setSelectedRunIndex] = useState<number | null>(null)
   function handleRun() {
     try {
       setError('')
+      setSelectedRun(null)
+      setSelectedRunIndex(null)
       const result = runManySimulations(
         runCount,
         numberOfPlayers,
@@ -54,6 +58,7 @@ function App() {
         playerHands,
         lockedBoard
       )
+
       setSummary(result)
     } catch (err) {
       setSummary(null)
@@ -78,7 +83,6 @@ function App() {
     }
   }
 
-  const latestResult = summary?.latestResult
 
   function handleExportCsv() {
     if (!summary) return
@@ -394,6 +398,8 @@ function App() {
     })
   }
 
+  const displayRun = selectedRun ?? summary?.latestResult
+
   return (
     <div className="container">
       <h1>Poker All-In Pre-Flop Simulator</h1>
@@ -649,20 +655,35 @@ function App() {
         </section>
       )}
 
-      {latestResult && (
+      {displayRun && (
         <section className="latest-card">
-          <h3>🎴 Latest Run</h3>
-
+          <h3>
+            🎴 {selectedRun
+              ? `Replay Run #${selectedRunIndex}`
+              : 'Latest Run'}
+          </h3>
+          {selectedRun && (
+            <button
+              type="button"
+              className="back-latest-btn"
+              onClick={() => {
+                setSelectedRun(null)
+                setSelectedRunIndex(null)
+              }}
+            >
+              Back to Latest Run
+            </button>
+          )}
           <div className="latest-grid latest-grid-new">
             <div>
               <h4>All-In Hands</h4>
               <p>Hero</p>
               <div className="card-row">
-                {latestResult.hero.map((card) => (
+                {displayRun.hero.map((card) => (
                   <PlayingCard key={card.code} code={card.code} />
                 ))}
               </div>
-              {latestResult.allInPlayers.map((player) => (
+              {displayRun.allInPlayers.map((player) => (
                 <div key={player.name}>
                   <p>{player.name}</p>
                   <div className="card-row">
@@ -681,14 +702,14 @@ function App() {
                 <div className="burn-step">
                   <p>Burn</p>
                   <div className="disabled-card-row">
-                    <PlayingCard code={latestResult.burnCards[0].code} />
+                    <PlayingCard code={displayRun.burnCards[0].code} />
                   </div>
                 </div>
 
                 <div className="street-step flop-step">
                   <p>Flop</p>
                   <div className="card-row">
-                    {latestResult.flop.map((card) => (
+                    {displayRun.flop.map((card) => (
                       <PlayingCard key={card.code} code={card.code} />
                     ))}
                   </div>
@@ -697,14 +718,14 @@ function App() {
                 <div className="burn-step">
                   <p>Burn</p>
                   <div className="disabled-card-row">
-                    <PlayingCard code={latestResult.burnCards[1].code} />
+                    <PlayingCard code={displayRun.burnCards[1].code} />
                   </div>
                 </div>
 
                 <div className="street-step turn-step">
                   <p>Turn</p>
                   <div className="card-row">
-                    {latestResult.turn.map((card) => (
+                    {displayRun.turn.map((card) => (
                       <PlayingCard key={card.code} code={card.code} />
                     ))}
                   </div>
@@ -713,14 +734,14 @@ function App() {
                 <div className="burn-step">
                   <p>Burn</p>
                   <div className="disabled-card-row">
-                    <PlayingCard code={latestResult.burnCards[2].code} />
+                    <PlayingCard code={displayRun.burnCards[2].code} />
                   </div>
                 </div>
 
                 <div className="street-step river-step">
                   <p>River</p>
                   <div className="card-row">
-                    {latestResult.river.map((card) => (
+                    {displayRun.river.map((card) => (
                       <PlayingCard key={card.code} code={card.code} />
                     ))}
                   </div>
@@ -732,16 +753,16 @@ function App() {
               <div className="result-section">
                 <h4>Result</h4>
 
-                <p>Hero Hand : {latestResult.heroHand.name}</p>
+                <p>Hero Hand : {displayRun.heroHand.name}</p>
 
                 <p>
                   Winner :{' '}
                   <span className="win-text">
-                    {latestResult.winners.join(', ')}
+                    {displayRun.winners.join(', ')}
                   </span>
                 </p>
 
-                {latestResult.playerResults.map((player) => (
+                {displayRun.playerResults.map((player) => (
                   <p key={player.name}>
                     {player.name} : {player.hand.name} -{' '}
                     <span className={player.status === 'WIN' ? 'win-text' : 'lose-text'}>
@@ -755,14 +776,14 @@ function App() {
                 <h4>Deck Count</h4>
 
                 <div className="deck-count-grid">
-                  <div><span>After Locked</span><strong>{latestResult.deckCounts.afterLockedCards}</strong></div>
-                  <div><span>After Random</span><strong>{latestResult.deckCounts.afterRandomPlayers}</strong></div>
-                  <div><span>Burn Flop</span><strong>{latestResult.deckCounts.afterBurnBeforeFlop}</strong></div>
-                  <div><span>After Flop</span><strong>{latestResult.deckCounts.afterFlop}</strong></div>
-                  <div><span>Burn Turn</span><strong>{latestResult.deckCounts.afterBurnBeforeTurn}</strong></div>
-                  <div><span>After Turn</span><strong>{latestResult.deckCounts.afterTurn}</strong></div>
-                  <div><span>Burn River</span><strong>{latestResult.deckCounts.afterBurnBeforeRiver}</strong></div>
-                  <div><span>After River</span><strong>{latestResult.deckCounts.afterRiver}</strong></div>
+                  <div><span>After Locked</span><strong>{displayRun.deckCounts.afterLockedCards}</strong></div>
+                  <div><span>After Random</span><strong>{displayRun.deckCounts.afterRandomPlayers}</strong></div>
+                  <div><span>Burn Flop</span><strong>{displayRun.deckCounts.afterBurnBeforeFlop}</strong></div>
+                  <div><span>After Flop</span><strong>{displayRun.deckCounts.afterFlop}</strong></div>
+                  <div><span>Burn Turn</span><strong>{displayRun.deckCounts.afterBurnBeforeTurn}</strong></div>
+                  <div><span>After Turn</span><strong>{displayRun.deckCounts.afterTurn}</strong></div>
+                  <div><span>Burn River</span><strong>{displayRun.deckCounts.afterBurnBeforeRiver}</strong></div>
+                  <div><span>After River</span><strong>{displayRun.deckCounts.afterRiver}</strong></div>
                 </div>
                 <button
                   className="view-deck-btn"
@@ -775,11 +796,11 @@ function App() {
 
           </div>
 
-          {latestResult.randomPlayers.length > 0 && (
+          {displayRun.randomPlayers.length > 0 && (
             <div className="random-box">
               <h4>Random Players</h4>
               <div className="random-grid">
-                {latestResult.randomPlayers.map((player) => (
+                {displayRun.randomPlayers.map((player) => (
                   <div className="random-player-card" key={player.name}>
                     <span>{player.name}</span>
                     <div className="card-row disabled-card-row">
@@ -801,7 +822,14 @@ function App() {
 
           <div className="run-history-list">
             {summary.allResults.map((run, index) => (
-              <div className="run-history-item" key={index}>
+              <div
+                className={`run-history-item ${selectedRun === run ? 'selected-run-history' : ''}`}
+                key={index}
+                onClick={() => {
+                  setSelectedRun(run)
+                  setSelectedRunIndex(index + 1)
+                }}
+              >
                 <strong>Run #{index + 1}</strong>
 
                 <div className="history-board-section">
@@ -817,7 +845,10 @@ function App() {
                 <span className="win-text">
                   Winner : {run.winners.join(", ")}
                 </span>
+
+
               </div>
+
             ))}
           </div>
         </section>
@@ -862,8 +893,7 @@ function App() {
       )}
 
       {
-        showRemainingDeck &&
-        latestResult?.remainingDeck && (
+        showRemainingDeck && displayRun?.remainingDeck && (
           <div
             className="card-picker-backdrop"
             onClick={() => setShowRemainingDeck(false)}
@@ -874,7 +904,7 @@ function App() {
             >
               <div className="card-picker-header">
                 <h3>
-                  Remaining Deck ({latestResult.remainingDeck.length} cards)
+                  Remaining Deck ({displayRun.remainingDeck.length} cards)
                 </h3>
 
                 <button onClick={() => setShowRemainingDeck(false)}>
@@ -883,7 +913,7 @@ function App() {
               </div>
 
               <div className="remaining-deck-grid">
-                {sortCardsForDisplay(latestResult.remainingDeck).map((card) => (
+                {sortCardsForDisplay(displayRun.remainingDeck).map((card) => (
                   <PlayingCard
                     key={card.code}
                     code={card.code}
