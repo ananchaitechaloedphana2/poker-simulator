@@ -32,15 +32,30 @@ function getSuitClass(suit: string) {
   }
 }
 
+function getDisplayRank(rank: string) {
+  if (rank.toUpperCase() === 'T') {
+    return '10'
+  }
+
+  return rank.toUpperCase()
+}
+
 export function PlayingCard({ code }: PlayingCardProps) {
   const rank = code[0]?.toUpperCase() ?? ''
   const suit = code[1]?.toLowerCase() ?? ''
 
-  return (
-  <div className={`playing-card ${getSuitClass(suit)}`}>
-    <div className="card-top">{getSuitSymbol(suit)}</div>
-    <div className="card-rank-big">{rank}</div>
-  </div>
-)
-}
+  const displayRank = getDisplayRank(rank)
+  const suitSymbol = getSuitSymbol(suit)
+  const suitClass = getSuitClass(suit)
 
+  return (
+    <div className={`playing-card ${suitClass}`}>
+      <div className="card-corner">
+        <div className="card-corner-rank">{displayRank}</div>
+        <div className="card-corner-suit">{suitSymbol}</div>
+      </div>
+
+      <div className="card-rank-big">{displayRank}</div>
+    </div>
+  )
+}

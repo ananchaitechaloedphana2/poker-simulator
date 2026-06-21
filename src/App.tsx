@@ -79,7 +79,7 @@ function App() {
   }
 
   const latestResult = summary?.latestResult
-  
+
   function handleExportCsv() {
     if (!summary) return
 
@@ -378,21 +378,21 @@ function App() {
   }
 
   function sortCardsForDisplay(cards: { code: string }[]) {
-  const rankOrder = ['A', 'K', 'Q', 'J', 'T', '9', '8', '7', '6', '5', '4', '3', '2']
-  const suitOrder = ['s', 'h', 'd', 'c']
+    const rankOrder = ['A', 'K', 'Q', 'J', 'T', '9', '8', '7', '6', '5', '4', '3', '2']
+    const suitOrder = ['s', 'h', 'd', 'c']
 
-  return [...cards].sort((a, b) => {
-    const suitA = a.code[1].toLowerCase()
-    const suitB = b.code[1].toLowerCase()
-    const rankA = a.code[0].toUpperCase()
-    const rankB = b.code[0].toUpperCase()
+    return [...cards].sort((a, b) => {
+      const suitA = a.code[1].toLowerCase()
+      const suitB = b.code[1].toLowerCase()
+      const rankA = a.code[0].toUpperCase()
+      const rankB = b.code[0].toUpperCase()
 
-    const suitDiff = suitOrder.indexOf(suitA) - suitOrder.indexOf(suitB)
-    if (suitDiff !== 0) return suitDiff
+      const suitDiff = suitOrder.indexOf(suitA) - suitOrder.indexOf(suitB)
+      if (suitDiff !== 0) return suitDiff
 
-    return rankOrder.indexOf(rankA) - rankOrder.indexOf(rankB)
-  })
-}
+      return rankOrder.indexOf(rankA) - rankOrder.indexOf(rankB)
+    })
+  }
 
   return (
     <div className="container">
@@ -732,10 +732,10 @@ function App() {
               <div className="result-section">
                 <h4>Result</h4>
 
-                <p>Hero Hand: {latestResult.heroHand.name}</p>
+                <p>Hero Hand : {latestResult.heroHand.name}</p>
 
                 <p>
-                  Winner:{' '}
+                  Winner :{' '}
                   <span className="win-text">
                     {latestResult.winners.join(', ')}
                   </span>
@@ -743,7 +743,7 @@ function App() {
 
                 {latestResult.playerResults.map((player) => (
                   <p key={player.name}>
-                    {player.name}: {player.hand.name} -{' '}
+                    {player.name} : {player.hand.name} -{' '}
                     <span className={player.status === 'WIN' ? 'win-text' : 'lose-text'}>
                       {player.status}
                     </span>
@@ -804,12 +804,18 @@ function App() {
               <div className="run-history-item" key={index}>
                 <strong>Run #{index + 1}</strong>
 
-                <span>
-                  Board: {run.board.map((card) => card.code).join(' ')}
-                </span>
+                <div className="history-board-section">
+                  <span>Board :</span>
 
-                <span>
-                  Winner: {run.winners.join(', ')}
+                  <div className="history-board-cards">
+                    {run.board.map((card) => (
+                      <PlayingCard key={card.code} code={card.code} />
+                    ))}
+                  </div>
+                </div>
+
+                <span className="win-text">
+                  Winner : {run.winners.join(", ")}
                 </span>
               </div>
             ))}
