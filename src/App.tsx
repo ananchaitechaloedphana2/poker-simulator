@@ -54,6 +54,7 @@ function App() {
   const [selectedRun, setSelectedRun] = useState<SimulationResult | null>(null)
   const [selectedRunIndex, setSelectedRunIndex] = useState<number | null>(null)
   const [boardViewStage, setBoardViewStage] = useState<'preflop' | 'flop' | 'turn' | 'river' | 'all'>('all')
+  const [isReplayingSelectedRun, setIsReplayingSelectedRun] = useState(false)
   const [liveReplayStage, setLiveReplayStage] = useState<
     'idle' |
     'deal-players' |
@@ -225,6 +226,43 @@ function App() {
       setError(err instanceof Error ? err.message : 'Unknown error')
     } finally {
       setIsRunning(false)
+    }
+  }
+
+  async function handleReplaySelectedRun() {
+    if (!selectedRun) return
+    if (isReplayingSelectedRun) return
+
+    setIsReplayingSelectedRun(true)
+    setShowRemainingDeck(false)
+    setBoardViewStage('all')
+
+    try {
+      setLiveReplayStage('deal-players')
+      await sleep(replaySpeedRef.current * 0.15)
+
+      setLiveReplayStage('burn-flop')
+      await sleep(replaySpeedRef.current * 0.15)
+
+      setLiveReplayStage('flop')
+      await sleep(replaySpeedRef.current * 0.25)
+
+      setLiveReplayStage('burn-turn')
+      await sleep(replaySpeedRef.current * 0.15)
+
+      setLiveReplayStage('turn')
+      await sleep(replaySpeedRef.current * 0.15)
+
+      setLiveReplayStage('burn-river')
+      await sleep(replaySpeedRef.current * 0.10)
+
+      setLiveReplayStage('river')
+      await sleep(replaySpeedRef.current * 0.20)
+
+      setLiveReplayStage('result')
+      await sleep(replaySpeedRef.current * 0.25)
+    } finally {
+      setIsReplayingSelectedRun(false)
     }
   }
 
@@ -636,7 +674,8 @@ function App() {
   const showBurnTurn = showTurn
   const showBurnRiver = showRiver
 
-  const isLiveReplay = isRunning && runMode === 'replay'
+  const isLiveReplay =
+    (isRunning && runMode === 'replay') || isReplayingSelectedRun
 
   const liveShowPlayers =
     !isLiveReplay || liveReplayStage !== 'idle'
@@ -667,6 +706,81 @@ function App() {
 
   const liveShowResult =
     !isLiveReplay || liveReplayStage === 'result'
+  const shouldShowWinnerGlow = liveShowResult
+
+  function isDisplayWinner(name: string) {
+    return shouldShowWinnerGlow && displayRun?.winners.includes(name)
+  }
+  function getLiveStageClass(stage: typeof liveReplayStage) {
+    return isLiveReplay && liveReplayStage === stage ? 'active-live-stage' : ''
+  }
+
+  function getLiveStageText() {
+    switch (liveReplayStage) {
+      case 'deal-players':
+        return 'Dealing Players'
+      case 'burn-flop':
+        return 'Burn before Flop'
+      case 'flop':
+        return 'Revealing Flop'
+      case 'burn-turn':
+        return 'Burn before Turn'
+      case 'turn':
+        return 'Revealing Turn'
+      case 'burn-river':
+        return 'Burn before River'
+      case 'river':
+        return 'Revealing River'
+      case 'result':
+        return 'Showing Result'
+      default:
+        return 'Preparing Replay'
+    }
+  }
+
+  const replayProgressPercent =
+    summary && targetRunCount > 0
+      ? Math.min((summary.totalRuns / targetRunCount) * 100, 100)
+      : 0
+
+  function getHeroOutcome() {
+    if (!displayRun) {
+      return null
+    }
+
+    const heroIsWinner = displayRun.winners.includes('Hero')
+
+    if (heroIsWinner && displayRun.winners.length > 1) {
+      return {
+        text: 'HERO TIE',
+        detail: `Split pot with ${displayRun.winners.filter((winner) => winner !== 'Hero').join(', ')}`,
+        className: 'hero-outcome-tie',
+        icon: '🤝',
+      }
+    }
+
+    if (heroIsWinner) {
+      return {
+        text: 'HERO WIN',
+        detail: `${displayRun.heroHand.name}`,
+        className: 'hero-outcome-win',
+        icon: '🎉',
+      }
+    }
+
+    return {
+      text: 'HERO LOSE',
+      detail: `Winner: ${displayRun.winners.join(', ')}`,
+      className: 'hero-outcome-lose',
+      icon: '😵',
+    }
+  }
+
+   const heroOutcome = getHeroOutcome()
+  // const resultPanelHeight = displayRun
+  //   ? Math.max(360, 150 + displayRun.playerResults.length * 54)
+  //   : 360
+
   return (
     <div className="container">
       <h1>Poker All-In Pre-Flop Simulator</h1>
@@ -1007,6 +1121,51 @@ function App() {
               ? `Replay Run #${selectedRunIndex}`
               : 'Latest Run'}
           </h3>
+          <div
+            className={`hero-outcome-banner ${liveShowResult && heroOutcome ? heroOutcome.className : 'hero-outcome-pending'
+              }`}
+          >
+            {liveShowResult && heroOutcome ? (
+              <>
+                <div className="hero-outcome-main">
+                  <span>{heroOutcome.icon}</span>
+                  <strong>{heroOutcome.text}</strong>
+                </div>
+                <p>{heroOutcome.detail}</p>
+              </>
+            ) : (
+              <>
+                <div className="hero-outcome-main">
+                  <span>⏳</span>
+                  <strong>REPLAYING HAND</strong>
+                </div>
+                <p>{getLiveStageText()}</p>
+              </>
+            )}
+          </div>
+
+          <div
+            className={`replay-progress-slot ${isLiveReplay && summary && !isReplayingSelectedRun
+              ? ''
+              : 'replay-progress-slot-empty'
+              }`}
+          >
+            <div className="replay-progress-card">
+              <div className="replay-progress-top">
+                <strong>
+                  Replay Run {summary?.totalRuns ?? 0} / {targetRunCount}
+                </strong>
+                <span>{getLiveStageText()}</span>
+              </div>
+
+              <div className="replay-progress-track">
+                <div
+                  className="replay-progress-fill"
+                  style={{ width: `${replayProgressPercent}%` }}
+                />
+              </div>
+            </div>
+          </div>
 
           <div className="board-view-controls">
             <button onClick={() => setBoardViewStage('preflop')}>Pre-Flop</button>
@@ -1017,28 +1176,55 @@ function App() {
           </div>
 
           {selectedRun && (
-            <button
-              type="button"
-              className="back-latest-btn"
-              onClick={() => {
-                setSelectedRun(null)
-                setSelectedRunIndex(null)
-              }}
-            >
-              Back to Latest Run
-            </button>
+            <div className="selected-run-actions">
+              <button
+                type="button"
+                className="replay-this-run-btn"
+                disabled={isReplayingSelectedRun}
+                onClick={handleReplaySelectedRun}
+              >
+                {isReplayingSelectedRun ? 'Replaying...' : 'Replay This Run'}
+              </button>
+
+              <button
+                type="button"
+                className="back-latest-btn"
+                disabled={isReplayingSelectedRun}
+                onClick={() => {
+                  setSelectedRun(null)
+                  setSelectedRunIndex(null)
+                  setLiveReplayStage('idle')
+                }}
+              >
+                Back to Latest Run
+              </button>
+            </div>
           )}
+
+          {/* {isReplayingSelectedRun && (
+            <div className="selected-replay-status">
+              {getLiveStageText()}
+            </div>
+          )} */}
+
           <div className="latest-grid latest-grid-new">
             <div>
               <h4>All-In Hands</h4>
-              <p>Hero</p>
-              <div className="card-row">
-                {displayRun.hero.map((card) => (
-                  <PlayingCard key={card.code} code={card.code} />
-                ))}
+
+              <div className={`allin-player-card ${isDisplayWinner('Hero') ? 'winner-glow' : ''}`}>
+                <p>Hero</p>
+                <div className="card-row">
+                  {displayRun.hero.map((card) => (
+                    <PlayingCard key={card.code} code={card.code} />
+                  ))}
+                </div>
               </div>
+
               {displayRun.allInPlayers.map((player) => (
-                <div key={player.name}>
+                <div
+                  key={player.name}
+                  className={`allin-player-card ${isDisplayWinner(player.name) ? 'winner-glow' : ''}`}
+                >
                   <p>{player.name}</p>
                   <div className="card-row">
                     {player.cards.map((card) => (
@@ -1049,136 +1235,164 @@ function App() {
               ))}
             </div>
 
-            <div className="board-section">
-              <h4>Board</h4>
+            <div className="latest-main-column">
+              <div className="board-section">
+                <h4>Board</h4>
 
-              <div className="board-flow">
-                <div className="burn-step">
-                  <p>Burn</p>
-                  <div className="disabled-card-row board-card-placeholders">
-                    <div className="board-card-slot">
-                      {showBurnFlop && liveShowBurnFlop && (
-                        <PlayingCard code={displayRun.burnCards[0].code} />
-                      )}
+                <div className="board-flow">
+                  <div className={`burn-step ${getLiveStageClass('burn-flop')}`}>
+                    <p>Burn</p>
+                    <div className="disabled-card-row board-card-placeholders">
+                      <div className="board-card-slot">
+                        {showBurnFlop && liveShowBurnFlop && (
+                          <PlayingCard code={displayRun.burnCards[0].code} />
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className={`street-step flop-step ${getLiveStageClass('flop')}`}>
+                    <p>Flop</p>
+                    <div className="card-row board-card-placeholders">
+                      {displayRun.flop.map((card) => (
+                        <div key={card.code} className="board-card-slot">
+                          {showFlop && liveShowFlop && (
+                            <PlayingCard code={card.code} />
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className={`burn-step ${getLiveStageClass('burn-turn')}`}>
+                    <p>Burn</p>
+                    <div className="disabled-card-row board-card-placeholders">
+                      <div className="board-card-slot">
+                        {showBurnTurn && liveShowBurnTurn && (
+                          <PlayingCard code={displayRun.burnCards[1].code} />
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className={`street-step turn-step ${getLiveStageClass('turn')}`}>
+                    <p>Turn</p>
+                    <div className="card-row board-card-placeholders">
+                      {displayRun.turn.map((card) => (
+                        <div key={card.code} className="board-card-slot">
+                          {showTurn && liveShowTurn && (
+                            <PlayingCard code={card.code} />
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className={`burn-step ${getLiveStageClass('burn-river')}`}>
+                    <p>Burn</p>
+                    <div className="disabled-card-row board-card-placeholders">
+                      <div className="board-card-slot">
+                        {showBurnRiver && liveShowBurnRiver && (
+                          <PlayingCard code={displayRun.burnCards[2].code} />
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className={`street-step river-step ${getLiveStageClass('river')}`}>
+                    <p>River</p>
+                    <div className="card-row board-card-placeholders">
+                      {displayRun.river.map((card) => (
+                        <div key={card.code} className="board-card-slot">
+                          {showRiver && liveShowRiver && (
+                            <PlayingCard code={card.code} />
+                          )}
+                        </div>
+                      ))}
                     </div>
                   </div>
                 </div>
+              </div>
 
-                <div className="street-step flop-step">
-                  <p>Flop</p>
-                  <div className="card-row board-card-placeholders">
-                    {displayRun.flop.map((card) => (
-                      <div key={card.code} className="board-card-slot">
-                        {showFlop && liveShowFlop && (
-                          <PlayingCard code={card.code} />
-                        )}
+              <div className="bottom-info-row">
+                <div className={`result-section ${getLiveStageClass('result')}`}>
+                  <h4>Result</h4>
+
+                  {liveShowResult ? (
+                    <>
+                      <div
+                        className={`result-row ${displayRun.winners.includes('Hero') ? 'result-row-win' : 'result-row-lose'
+                          }`}
+                      >
+                        <span>Hero Hand</span>
+                        <strong>{displayRun.heroHand.name}</strong>
+                        <em>{displayRun.winners.includes('Hero') ? 'WIN' : 'LOSE'}</em>
                       </div>
-                    ))}
-                  </div>
-                </div>
 
-                <div className="burn-step">
-                  <p>Burn</p>
-                  <div className="disabled-card-row board-card-placeholders">
-                    <div className="board-card-slot">
-                      {showBurnTurn && liveShowBurnTurn && (
-                        <PlayingCard code={displayRun.burnCards[1].code} />
-                      )}
+                      <div className="result-winner-box">
+                        <span>Winner :</span>
+                        <strong>{displayRun.winners.join(', ')}</strong>
+                      </div>
+
+                      {displayRun.playerResults.map((player) => (
+                        <div
+                          key={player.name}
+                          className={`result-row ${player.status === 'WIN' ? 'result-row-win' : 'result-row-lose'
+                            }`}
+                        >
+                          <span>{player.name}</span>
+                          <strong>{player.hand.name}</strong>
+                          <em>{player.status}</em>
+                        </div>
+                      ))}
+                    </>
+                  ) : (
+                    <div className="result-placeholder-list">
+                      <div className="result-row result-row-placeholder">
+                        <span>Hero Hand</span>
+                        <strong>Revealing...</strong>
+                        <em>...</em>
+                      </div>
+
+                      <div className="result-winner-box result-winner-placeholder">
+                        <span>Winner :</span>
+                        <strong>Revealing...</strong>
+                      </div>
+
+                      {displayRun.playerResults.map((player) => (
+                        <div key={player.name} className="result-row result-row-placeholder">
+                          <span>{player.name}</span>
+                          <strong>Revealing...</strong>
+                          <em>...</em>
+                        </div>
+                      ))}
                     </div>
-                  </div>
+                  )}
                 </div>
 
-                <div className="street-step turn-step">
-                  <p>Turn</p>
-                  <div className="card-row board-card-placeholders">
-                    {displayRun.turn.map((card) => (
-                      <div key={card.code} className="board-card-slot">
-                        {showTurn && liveShowTurn && (
-                          <PlayingCard code={card.code} />
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                <div className="deck-section">
+                  <h4>Deck Count</h4>
 
-                <div className="burn-step">
-                  <p>Burn</p>
-                  <div className="disabled-card-row board-card-placeholders">
-                    <div className="board-card-slot">
-                      {showBurnRiver && liveShowBurnRiver && (
-                        <PlayingCard code={displayRun.burnCards[2].code} />
-                      )}
-                    </div>
+                  <div className="deck-count-grid">
+                    <div><span>After Locked</span><strong>{displayRun.deckCounts.afterLockedCards}</strong></div>
+                    <div><span>After Random</span><strong>{displayRun.deckCounts.afterRandomPlayers}</strong></div>
+                    <div><span>Burn Flop</span><strong>{displayRun.deckCounts.afterBurnBeforeFlop}</strong></div>
+                    <div><span>After Flop</span><strong>{displayRun.deckCounts.afterFlop}</strong></div>
+                    <div><span>Burn Turn</span><strong>{displayRun.deckCounts.afterBurnBeforeTurn}</strong></div>
+                    <div><span>After Turn</span><strong>{displayRun.deckCounts.afterTurn}</strong></div>
+                    <div><span>Burn River</span><strong>{displayRun.deckCounts.afterBurnBeforeRiver}</strong></div>
+                    <div><span>After River</span><strong>{displayRun.deckCounts.afterRiver}</strong></div>
                   </div>
-                </div>
 
-                <div className="street-step river-step">
-                  <p>River</p>
-                  <div className="card-row board-card-placeholders">
-                    {displayRun.river.map((card) => (
-                      <div key={card.code} className="board-card-slot">
-                        {showRiver && liveShowRiver && (
-                          <PlayingCard code={card.code} />
-                        )}
-                      </div>
-                    ))}
-                  </div>
+                  <button
+                    className="view-deck-btn"
+                    onClick={() => setShowRemainingDeck(true)}
+                  >
+                    View Remaining Deck
+                  </button>
                 </div>
               </div>
             </div>
-
-            <div className="bottom-info-row">
-              <div className="result-section">
-                <h4>Result</h4>
-
-                {liveShowResult ? (
-                  <>
-                    <p>Hero Hand : {displayRun.heroHand.name}</p>
-
-                    <p>
-                      Winner :{' '}
-                      <span className="win-text">
-                        {displayRun.winners.join(', ')}
-                      </span>
-                    </p>
-
-                    {displayRun.playerResults.map((player) => (
-                      <p key={player.name}>
-                        {player.name} : {player.hand.name} -{' '}
-                        <span className={player.status === 'WIN' ? 'win-text' : 'lose-text'}>
-                          {player.status}
-                        </span>
-                      </p>
-                    ))}
-                  </>
-                ) : (
-                  <div className="result-waiting">
-                    Revealing...
-                  </div>
-                )}
-              </div>
-              <div className="deck-section">
-                <h4>Deck Count</h4>
-
-                <div className="deck-count-grid">
-                  <div><span>After Locked</span><strong>{displayRun.deckCounts.afterLockedCards}</strong></div>
-                  <div><span>After Random</span><strong>{displayRun.deckCounts.afterRandomPlayers}</strong></div>
-                  <div><span>Burn Flop</span><strong>{displayRun.deckCounts.afterBurnBeforeFlop}</strong></div>
-                  <div><span>After Flop</span><strong>{displayRun.deckCounts.afterFlop}</strong></div>
-                  <div><span>Burn Turn</span><strong>{displayRun.deckCounts.afterBurnBeforeTurn}</strong></div>
-                  <div><span>After Turn</span><strong>{displayRun.deckCounts.afterTurn}</strong></div>
-                  <div><span>Burn River</span><strong>{displayRun.deckCounts.afterBurnBeforeRiver}</strong></div>
-                  <div><span>After River</span><strong>{displayRun.deckCounts.afterRiver}</strong></div>
-                </div>
-                <button
-                  className="view-deck-btn"
-                  onClick={() => setShowRemainingDeck(true)}
-                >
-                  View Remaining Deck
-                </button>
-              </div>
-            </div>
-
           </div>
 
           {liveShowPlayers &&
@@ -1209,7 +1423,8 @@ function App() {
           <div className="run-history-list">
             {summary.allResults.map((run, index) => (
               <div
-                className={`run-history-item ${selectedRun === run ? 'selected-run-history' : ''}`}
+                className={`run-history-item ${selectedRun === run ? 'selected-run-history' : ''
+                  } ${run.winners.includes('Hero') ? 'hero-win-history' : ''}`}
                 key={index}
                 onClick={() => {
                   setSelectedRun(run)
@@ -1228,8 +1443,16 @@ function App() {
                   </div>
                 </div>
 
-                <span className="win-text">
-                  Winner : {run.winners.join(", ")}
+                <span className="history-winners">
+                  Winner :
+                  {run.winners.map((winner) => (
+                    <strong
+                      key={winner}
+                      className={winner === 'Hero' ? 'hero-winner-badge' : 'winner-badge'}
+                    >
+                      {winner}
+                    </strong>
+                  ))}
                 </span>
 
 

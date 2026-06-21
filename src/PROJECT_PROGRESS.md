@@ -4,366 +4,495 @@
 
 Poker All-In Pre-Flop Simulator
 
-## Tech Stack
-
-* React
-* TypeScript
-* Vite
-* Custom Poker Engine
-* CSV Export
+React + TypeScript + Vite
 
 ---
 
 # Current Status
 
-## Completed Features
+Project is fully functional.
 
-### Core Simulator
+Main purpose:
 
-* Hero Hand
-* Multiple Players
-* Configurable Player Count
-* Configurable All-In Player Count
-* Run Simulation
-* Monte Carlo Simulation
-
-### Statistics
-
-* Total Runs
-* Winner Count
-* Equity %
-* Tie Count
-* Max Win Streak
-* Run History
-
-### Export
-
+* Simulate Texas Hold'em All-In situations
+* Compare Hero vs All-In Players vs Random Players
+* Run multiple simulations
+* Show Equity / Win Count / Tie Count
+* Replay individual runs
 * Export CSV
-* Summary Section
-* Equity Section
-* Max Win Streak Section
-* Detailed Run Results
-
-### Card System
-
-* Custom Playing Card Component
-* Color by Suit
-
-Spade = Black
-
-Heart = Red
-
-Diamond = Blue
-
-Club = Green
-
-### Card Picker
-
-Implemented Modal Card Picker
-
-Features:
-
-* Select Card
-* Disable Used Cards
-* Clear Slot
-* Prevent Duplicate Cards
-
-### Board Lock
-
-Implemented:
-
-* Flop Lock
-* Turn Lock
-* River Lock
-
-Supports:
-
-* Partial Flop
-* Full Flop
-* Turn Only
-* River Only
-
-### Burn Cards
-
-Implemented realistic poker burn cards:
-
-Burn 1 -> Flop
-
-Burn 1 -> Turn
-
-Burn 1 -> River
-
-Displayed in Latest Run
-
-### Random Players
-
-Show all random players hole cards
-
-Displayed below Latest Run
-
-Cards are disabled style
-
-### Remaining Deck Viewer
-
-Implemented
-
-Button:
-
-View Remaining Deck
-
-Modal displays:
-
-* Remaining cards
-* Sorted like Card Picker
-
-Order:
-
-Spade A-K-Q-J-T-9...2
-
-Heart A-K-Q-J-T-9...2
-
-Diamond A-K-Q-J-T-9...2
-
-Club A-K-Q-J-T-9...2
-
-### Latest Run Improvements
-
-Implemented:
-
-* Burn cards visible
-* Board layout closer to real poker table
-* Winner highlighted
-* WIN = Green
-* LOSE = Red
-* Deck Count panel
-* Remaining Deck modal
 
 ---
 
-# Current UI Layout
+# Core Features Completed
 
-Latest Run contains:
+## Simulation Engine
 
-Left:
+Files:
 
-* All-In Hands
+* simulator.ts
+* evaluator.ts
+* deck.ts
 
-Center:
+Implemented:
+
+* 52-card deck generation
+* Shuffle
+* Burn cards
+* Flop
+* Turn
+* River
+* Hand evaluation
+* Tie handling
+* Multiple winners
+* Equity calculation
+
+---
+
+## Board Lock
+
+Implemented:
+
+* Lock Flop
+* Lock Turn
+* Lock River
+
+Supports:
+
+* Pre-Flop
+* Flop Locked
+* Turn Locked
+* River Locked
+
+Deck correctly removes locked cards.
+
+---
+
+## Card Picker
+
+Implemented.
+
+User can click card slots and choose cards visually.
+
+No need to type card codes manually anymore.
+
+Card Picker is considered DONE.
+
+Do NOT redesign unless requested.
+
+---
+
+## Run Modes
+
+Implemented:
+
+### Fast Mode
+
+Runs all simulations instantly.
+
+Used for:
+
+* Large sample sizes
+* Equity calculations
+
+### Replay Mode
+
+Runs one simulation at a time.
+
+Used for:
+
+* Visual replay
+* Educational mode
+
+---
+
+## Replay Controls
+
+Implemented:
+
+### Stop
+
+Can stop replay mid-run.
+
+### Resume
+
+Continue from stopped position.
+
+Example:
+
+Target = 1000 runs
+
+Stopped at 423
+
+Resume continues from 424 -> 1000
+
+### Cancel
+
+Discard current replay progress.
+
+Reset back to idle state.
+
+---
+
+## Replay Speed
+
+Implemented.
+
+Examples:
+
+* 0.5 sec
+* 1 sec
+* 2 sec
+
+Uses:
+
+replaySpeedRef
+
+instead of stale React state.
+
+---
+
+## Run History
+
+Implemented.
+
+Can click previous runs.
+
+Shows:
 
 * Board
-* Burn Flop
+* Winners
+* Cards
+
+---
+
+## Latest Run Viewer
+
+Implemented.
+
+Can switch between:
+
+* Pre-Flop
 * Flop
-* Burn Turn
 * Turn
-* Burn River
 * River
+* Show All
 
-Below Board:
+Uses:
 
-* Result
-* Deck Count
+selectedStreet
 
-Bottom:
+States:
 
-* Random Players
+showFlop
+showTurn
+showRiver
+
+liveShowFlop
+liveShowTurn
+liveShowRiver
+
+---
+
+## Burn Card Reveal
+
+Implemented.
+
+Replay now reveals:
+
+Burn -> Flop
+
+Burn -> Turn
+
+Burn -> River
+
+instead of showing board instantly.
+
+---
+
+## Replay Animation
+
+Implemented.
+
+Replay gradually reveals:
+
+1. Burn Flop
+2. Flop
+3. Burn Turn
+4. Turn
+5. Burn River
+6. River
+7. Result
+
+Result appears last.
+
+---
+
+## Board Layout Improvement
+
+Implemented.
+
+Added placeholder slots.
+
+Purpose:
+
+Prevent cards from shifting position during reveal animation.
+
+CSS classes:
+
+.board-card-placeholders
+.board-card-slot
+
+---
+
+## CSV Export
+
+Implemented.
+
+Includes:
+
+* Summary
+* Run Details
+
+CSV Injection protection added.
+
+Cells beginning with:
+
+=
++
+-
+
+@
+
+are prefixed with apostrophe.
 
 ---
 
 # Known Issues
 
-None critical.
+## Win Count Confusion
 
-Current build is working.
+Current behavior:
 
----
+If Hero and Player1 tie:
 
-# Next Development Phase
+Hero +1
 
-## Phase 3.1
+Player1 +1
 
-Run History Visual Upgrade
+Therefore:
 
-Current:
-
-Run #100
-Board: 9s 4h 6h 3s 7c
-
-Target:
-
-Display actual card components instead of plain text.
+Win counts can exceed total runs.
 
 Example:
 
-Run #100
+1000 runs
 
-[9♠] [4♥] [6♥] [3♠] [7♣]
+Hero 727 wins
 
-Winner: Hero
+Player1 721 wins
 
----
+Player2 260 wins
 
-## Phase 3.2
+Total > 1000
 
-History Replay
+This is technically correct because ties count as wins.
 
-Click Run History item
+No action required currently.
 
-Load selected run into Latest Run panel
+Potential future enhancement:
 
-Behavior:
+Show
 
-Latest Run becomes selected historical hand
+* Solo Wins
+* Tie Wins
+* Total Wins
 
-Similar to PokerTracker / HoldemManager
-
----
-
-## Phase 3.3
-
-Replay Mode
-
-Add:
-
-Run Mode
-
-* Fast
-* Replay
-
-Replay Speed
-
-* 0.5 sec
-* 1 sec
-* 2 sec
-* 5 sec
-
-Controls
-
-* Start
-* Pause
-* Stop
-
-Purpose:
-
-Watch every hand sequentially.
-
-Useful for video recording.
+separately.
 
 ---
 
-# Future Roadmap
+# Current UI State
 
-## Poker Analysis
+Replay area:
 
-### Hand Strength Detail
+Top:
 
-Current:
+Board Reveal
 
-Two Pair
+Middle:
 
-Target:
+Result
 
-Two Pair (Aces and Queens)
+Right:
+
+Deck Count
+
+Bottom:
+
+Random Players
+
+Looks acceptable.
+
+No redesign needed currently.
+
+---
+
+# Next Priority Tasks
+
+## 1. Winner Glow Highlight
+
+NEXT TASK
+
+Add visual highlight to winners.
 
 Examples:
 
-Straight (5 to 9)
+Hero wins:
 
-Full House (Aces full of Kings)
+* Hero card panel glows green
 
-### Equity Table
+Player1 wins:
 
-Display equity for every player
+* Player1 card panel glows green
 
-Example:
+Tie:
 
-Hero 35.2%
+* Multiple players glow
 
-Player 1 18.4%
+Possible CSS:
 
-Player 2 22.1%
+winner-glow
 
-Player 3 24.3%
+box-shadow:
+0 0 12px #00ff88
 
-### Equity Chart
+or stronger.
 
-Visual chart
-
-Bar chart
-
-Pie chart
-
-Optional
+This is the next feature to build.
 
 ---
 
-## Save / Load
+## 2. Replay Animation For Player Hole Cards
 
-Save Setup
+Future.
 
-Load Setup
+Current replay:
 
-Store:
+Board reveals gradually.
 
-* Hero cards
-* Player cards
-* Board locks
+Future idea:
 
-JSON format
+Deal cards like real poker:
+
+Hero cards
+
+↓
+
+All-In players
+
+↓
+
+Random players
+
+↓
+
+Burn
+
+↓
+
+Flop
+
+↓
+
+Burn
+
+↓
+
+Turn
+
+↓
+
+Burn
+
+↓
+
+River
+
+This would make replay feel like a live poker table.
+
+Not implemented.
 
 ---
 
-## Reports
+## 3. Hand Strength Panel
 
-PDF Report Export
+Future.
 
-Include:
+Show:
 
-* Summary
-* Equity
-* Board
-* Burn Cards
-* Winner
-* Statistics
+Hero Hand Strength
 
----
+Examples:
 
-## EV Calculator
+* Pair
+* Two Pair
+* Set
+* Straight
+* Flush
 
-Future advanced feature
-
-Inputs:
-
-* Pot Size
-* Call Amount
-
-Outputs:
-
-* Required Equity
-* EV
-* +EV / -EV
+During replay.
 
 ---
 
-# Important Notes For Next Chat
+## 4. Equity Graph
 
-User wants:
+Future.
 
-1. Real poker feeling
+Chart showing equity progression.
 
-* Burn cards visible
-* Real board layout
-* Replay hands
+Optional.
 
-2. Good UI for YouTube recording
+---
 
-* Clean layout
-* Visual cards
-* Animated replay later
+## 5. Tournament Mode
 
-3. CSV export must remain text format
+Future.
 
-Do NOT export card images.
+Run many hands continuously.
 
-4. Run History should become card-based UI before Replay Mode implementation.
+Track:
 
-This is the next task to start with.
+* Stack sizes
+* Eliminations
+* Chip EV
+
+Not started.
+
+---
+
+# Important Notes For Future Chat
+
+User will likely upload:
+
+* Full ZIP project
+
+Important files:
+
+src/App.tsx
+src/App.css
+src/poker/simulator.ts
+src/poker/evaluator.ts
+src/poker/deck.ts
+src/components/PlayingCard.tsx
+
+Current work stopped at:
+
+NEXT TASK = Winner Glow Highlight
+
+Do not re-implement Card Picker.
+
+Do not redesign Board Lock section.
+
+Replay system already works.
+
+Continue from Winner Glow feature.
