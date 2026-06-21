@@ -44,6 +44,7 @@ export type PlayerResult = {
 export type SummaryResult = {
   totalRuns: number
   winCounts: Record<string, number>
+  equityScores: Record<string, number>
   tieCount: number
   maxWinStreaks: Record<string, number>
   latestResult: SimulationResult
@@ -255,8 +256,14 @@ export function runManySimulations(
     Hero: 0,
   }
 
+  const equityScores: Record<string, number> = {
+    Hero: 0,
+  }
+
   playerHands.forEach((_, index) => {
-    winCounts[`Player ${index + 1}`] = 0
+    const name = `Player ${index + 1}`
+    winCounts[name] = 0
+    equityScores[name] = 0
   })
 
   const currentWinStreaks: Record<string, number> = {}
@@ -285,8 +292,11 @@ export function runManySimulations(
       tieCount++
     }
 
+    const equityShare = 1 / result.winners.length
+
     result.winners.forEach((winner) => {
       winCounts[winner] = (winCounts[winner] || 0) + 1
+      equityScores[winner] = (equityScores[winner] || 0) + equityShare
     })
 
     Object.keys(winCounts).forEach((name) => {
@@ -305,6 +315,7 @@ export function runManySimulations(
   return {
     totalRuns: runCount,
     winCounts,
+    equityScores,
     tieCount,
     maxWinStreaks,
     latestResult: latestResult!,

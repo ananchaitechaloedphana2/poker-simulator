@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import './App.css'
 import { runManySimulations, type SummaryResult, type SimulationResult } from './poker/simulator'
 import { PlayingCard } from './components/PlayingCard'
@@ -31,6 +31,14 @@ function App() {
   const [error, setError] = useState('')
   const [numberOfPlayers, setNumberOfPlayers] = useState(6)
   const [runCount, setRunCount] = useState(100)
+  const [runMode, setRunMode] = useState<'fast' | 'replay'>('fast')
+  const [replaySpeed, setReplaySpeed] = useState(1000)
+  const replaySpeedRef = useRef(replaySpeed)
+  const [isRunning, setIsRunning] = useState(false)
+  const [isPaused, setIsPaused] = useState(false)
+  // const [targetRunCount, setTargetRunCount] = useState<number | null>(null)
+  const [targetRunCount, setTargetRunCount] = useState(runCount)
+  const targetRunCountRef = useRef(runCount)
   const [allInPlayers, setAllInPlayers] = useState(1)
   const [summary, setSummary] = useState<SummaryResult | null>(null)
   const [lockedBoard, setLockedBoard] = useState({
@@ -40,18 +48,107 @@ function App() {
     turn: '',
     river: '',
   })
-  const [playerHands, setPlayerHands] = useState([{ card1: '7s', card2: '2h' }])
+  const [playerHands, setPlayerHands] = useState([{ card1: 'Ad', card2: 'Ac' }])
   const [pickerTarget, setPickerTarget] = useState<string | null>(null)
   const [showRemainingDeck, setShowRemainingDeck] = useState(false)
   const [selectedRun, setSelectedRun] = useState<SimulationResult | null>(null)
   const [selectedRunIndex, setSelectedRunIndex] = useState<number | null>(null)
-  function handleRun() {
-    try {
-      setError('')
-      setSelectedRun(null)
-      setSelectedRunIndex(null)
-      const result = runManySimulations(
-        runCount,
+  const [boardViewStage, setBoardViewStage] = useState<'preflop' | 'flop' | 'turn' | 'river' | 'all'>('all')
+  const [liveReplayStage, setLiveReplayStage] = useState<
+    'idle' |
+    'deal-players' |
+    'burn-flop' |
+    'flop' |
+    'burn-turn' |
+    'turn' |
+    'burn-river' |
+    'river' |
+    'result'
+  >('idle')
+  const stopReplayRef = useRef(false)
+
+  function sleep(ms: number) {
+    return new Promise((resolve) => setTimeout(resolve, ms))
+  }
+
+  function buildSummaryFromResults(results: SimulationResult[]): SummaryResult {
+    const winCounts: Record<string, number> = {}
+    const equityScores: Record<string, number> = {}
+    const currentWinStreaks: Record<string, number> = {}
+    const maxWinStreaks: Record<string, number> = {}
+
+    let tieCount = 0
+
+    results.forEach((run) => {
+      const allNames = [
+        'Hero',
+        ...run.playerResults.map((player) => player.name),
+      ]
+
+      allNames.forEach((name) => {
+        if (!(name in winCounts)) {
+          winCounts[name] = 0
+          equityScores[name] = 0
+          currentWinStreaks[name] = 0
+          maxWinStreaks[name] = 0
+        }
+      })
+
+      if (run.winners.length > 1) {
+        tieCount++
+      }
+
+      const equityShare = 1 / run.winners.length
+
+      run.winners.forEach((winner) => {
+        if (!(winner in winCounts)) {
+          winCounts[winner] = 0
+          equityScores[winner] = 0
+          currentWinStreaks[winner] = 0
+          maxWinStreaks[winner] = 0
+        }
+
+        winCounts[winner] += 1
+        equityScores[winner] += equityShare
+      })
+
+      allNames.forEach((name) => {
+        if (run.winners.length === 1 && run.winners[0] === name) {
+          currentWinStreaks[name] += 1
+          maxWinStreaks[name] = Math.max(
+            maxWinStreaks[name],
+            currentWinStreaks[name]
+          )
+        } else {
+          currentWinStreaks[name] = 0
+        }
+      })
+    })
+
+    return {
+      totalRuns: results.length,
+      winCounts,
+      equityScores,
+      tieCount,
+      maxWinStreaks,
+      latestResult: results[results.length - 1],
+      allResults: [...results],
+    }
+  }
+
+  async function runReplayFromResults(
+    startingResults: SimulationResult[],
+    targetRuns: number
+  ) {
+    const allResults = [...startingResults]
+
+    for (let i = allResults.length; i < targetRuns; i++) {
+      if (stopReplayRef.current) {
+        break
+      }
+
+      const oneRunSummary = runManySimulations(
+        1,
         numberOfPlayers,
         heroCard1,
         heroCard2,
@@ -59,11 +156,132 @@ function App() {
         lockedBoard
       )
 
-      setSummary(result)
+      const oneRun = oneRunSummary.allResults[0]
+      setSummary(buildSummaryFromResults([...allResults, oneRun]))
+
+      setLiveReplayStage('deal-players')
+      await sleep(replaySpeedRef.current * 0.15)
+
+      setLiveReplayStage('burn-flop')
+      await sleep(replaySpeedRef.current * 0.15)
+
+      setLiveReplayStage('flop')
+      await sleep(replaySpeedRef.current * 0.25)
+
+      setLiveReplayStage('burn-turn')
+      await sleep(replaySpeedRef.current * 0.15)
+
+      setLiveReplayStage('turn')
+      await sleep(replaySpeedRef.current * 0.15)
+
+      setLiveReplayStage('burn-river')
+      await sleep(replaySpeedRef.current * 0.10)
+
+      setLiveReplayStage('river')
+      await sleep(replaySpeedRef.current * 0.20)
+
+      setLiveReplayStage('result')
+
+      allResults.push(oneRun)
+      setSummary(buildSummaryFromResults(allResults))
+
+      await sleep(replaySpeedRef.current * 0.25)
+    }
+  }
+
+  async function handleRun() {
+    try {
+      stopReplayRef.current = false
+      setIsPaused(false)
+
+      targetRunCountRef.current = runCount
+      setTargetRunCount(runCount)
+
+      setError('')
+      setSelectedRun(null)
+      setSelectedRunIndex(null)
+      setShowRemainingDeck(false)
+
+      if (runMode === 'fast') {
+        const result = runManySimulations(
+          runCount,
+          numberOfPlayers,
+          heroCard1,
+          heroCard2,
+          playerHands,
+          lockedBoard
+        )
+
+        setSummary(result)
+        return
+      }
+
+      setIsRunning(true)
+      setSummary(null)
+
+      await runReplayFromResults([], runCount)
     } catch (err) {
       setSummary(null)
       setError(err instanceof Error ? err.message : 'Unknown error')
+    } finally {
+      setIsRunning(false)
     }
+  }
+
+  async function handleResume() {
+    if (!summary) return
+    if (summary.totalRuns >= targetRunCount) return
+
+    try {
+      stopReplayRef.current = false
+      setIsPaused(false)
+      setIsRunning(true)
+      setError('')
+      setSelectedRun(null)
+      setSelectedRunIndex(null)
+      setShowRemainingDeck(false)
+
+      const currentResults = [...summary.allResults]
+      const remainingRuns = targetRunCount - currentResults.length
+
+      if (runMode === 'fast') {
+        const restSummary = runManySimulations(
+          remainingRuns,
+          numberOfPlayers,
+          heroCard1,
+          heroCard2,
+          playerHands,
+          lockedBoard
+        )
+
+        setSummary(
+          buildSummaryFromResults([
+            ...currentResults,
+            ...restSummary.allResults,
+          ])
+        )
+
+        return
+      }
+
+      await runReplayFromResults(currentResults, targetRunCount)
+    } catch (err) {
+      setSummary(null)
+      setError(err instanceof Error ? err.message : 'Unknown error')
+    } finally {
+      setIsRunning(false)
+    }
+  }
+
+  function handleCancelReplay() {
+    stopReplayRef.current = false
+    setIsPaused(false)
+    setIsRunning(false)
+    setTargetRunCount(runCount)
+    setSummary(null)
+    setSelectedRun(null)
+    setSelectedRunIndex(null)
+    setShowRemainingDeck(false)
   }
 
   function handleAllInPlayersChange(value: number) {
@@ -399,7 +617,56 @@ function App() {
   }
 
   const displayRun = selectedRun ?? summary?.latestResult
+  const showFlop =
+    boardViewStage === 'flop' ||
+    boardViewStage === 'turn' ||
+    boardViewStage === 'river' ||
+    boardViewStage === 'all'
 
+  const showTurn =
+    boardViewStage === 'turn' ||
+    boardViewStage === 'river' ||
+    boardViewStage === 'all'
+
+  const showRiver =
+    boardViewStage === 'river' ||
+    boardViewStage === 'all'
+
+  const showBurnFlop = showFlop
+  const showBurnTurn = showTurn
+  const showBurnRiver = showRiver
+
+  const isLiveReplay = isRunning && runMode === 'replay'
+
+  const liveShowPlayers =
+    !isLiveReplay || liveReplayStage !== 'idle'
+
+  const liveShowBurnFlop =
+    !isLiveReplay ||
+    ['burn-flop', 'flop', 'burn-turn', 'turn', 'burn-river', 'river', 'result'].includes(liveReplayStage)
+
+  const liveShowFlop =
+    !isLiveReplay ||
+    ['flop', 'burn-turn', 'turn', 'burn-river', 'river', 'result'].includes(liveReplayStage)
+
+  const liveShowBurnTurn =
+    !isLiveReplay ||
+    ['burn-turn', 'turn', 'burn-river', 'river', 'result'].includes(liveReplayStage)
+
+  const liveShowTurn =
+    !isLiveReplay ||
+    ['turn', 'burn-river', 'river', 'result'].includes(liveReplayStage)
+
+  const liveShowBurnRiver =
+    !isLiveReplay ||
+    ['burn-river', 'river', 'result'].includes(liveReplayStage)
+
+  const liveShowRiver =
+    !isLiveReplay ||
+    ['river', 'result'].includes(liveReplayStage)
+
+  const liveShowResult =
+    !isLiveReplay || liveReplayStage === 'result'
   return (
     <div className="container">
       <h1>Poker All-In Pre-Flop Simulator</h1>
@@ -428,6 +695,33 @@ function App() {
           />
         </div>
 
+        <div className="field">
+          <label>Run Mode</label>
+          <select
+            value={runMode}
+            onChange={(e) => setRunMode(e.target.value as 'fast' | 'replay')}
+          >
+            <option value="fast">Fast</option>
+            <option value="replay">Replay</option>
+          </select>
+        </div>
+
+        <div className="field">
+          <label>Replay Speed</label>
+          <select
+            value={replaySpeed}
+            onChange={(e) => {
+              const nextSpeed = Number(e.target.value)
+              setReplaySpeed(nextSpeed)
+              replaySpeedRef.current = nextSpeed
+            }}
+            disabled={runMode !== 'replay'}
+          >
+            <option value={500}>0.5 sec</option>
+            <option value={1000}>1 sec</option>
+            <option value={2000}>2 sec</option>
+          </select>
+        </div>
         <div className="field">
           <label>All-In Players</label>
           <select
@@ -605,14 +899,56 @@ function App() {
           Clear Board
         </button>
       </section>
-      <button className="run-btn" onClick={handleRun}>
-        Run Simulation
-      </button>
-
-      {summary && (
-        <button className="export-btn" onClick={handleExportCsv}>
-          Export CSV
+      <div className="run-actions">
+        <button className="run-btn" onClick={handleRun} disabled={isRunning}>
+          {isRunning ? 'Running Replay...' : 'Run Simulation'}
         </button>
+
+        {isRunning && (
+          <button
+            className="stop-btn"
+            type="button"
+            onClick={() => {
+              stopReplayRef.current = true
+              setIsPaused(true)
+              setIsRunning(false)
+            }}
+          >
+            Stop
+          </button>
+        )}
+
+        {isPaused && summary && summary.totalRuns < targetRunCount && (
+          <button
+            className="resume-btn"
+            type="button"
+            onClick={handleResume}
+          >
+            Resume
+          </button>
+        )}
+
+        {isPaused && (
+          <button
+            className="cancel-replay-btn"
+            type="button"
+            onClick={handleCancelReplay}
+          >
+            Cancel
+          </button>
+        )}
+
+        {summary && (
+          <button className="export-btn" onClick={handleExportCsv}>
+            Export CSV
+          </button>
+        )}
+      </div>
+
+      {isPaused && summary && (
+        <div className="pause-status">
+          Paused at {summary.totalRuns} / {targetRunCount} runs
+        </div>
       )}
 
       {error && <div className="error-box">{error}</div>}
@@ -633,16 +969,25 @@ function App() {
 
           <div className="dashboard-card">
             <h3>📈 Equity</h3>
-            {Object.entries(summary.winCounts).map(([name, count]) => (
+            {Object.entries(summary.equityScores).map(([name, score]) => (
               <div className="stat-row" key={name}>
                 <span>{name}</span>
                 <strong>
-                  {count} ครั้ง ({((count / summary.totalRuns) * 100).toFixed(2)}%)
+                  {((score / summary.totalRuns) * 100).toFixed(2)}%
                 </strong>
               </div>
             ))}
           </div>
 
+          <div className="dashboard-card">
+            <h3>🏆 Win Count</h3>
+            {Object.entries(summary.winCounts).map(([name, count]) => (
+              <div className="stat-row" key={name}>
+                <span>{name}</span>
+                <strong>{count} ครั้ง</strong>
+              </div>
+            ))}
+          </div>
           <div className="dashboard-card">
             <h3>🔥 Max Win Streak</h3>
             {Object.entries(summary.maxWinStreaks).map(([name, streak]) => (
@@ -662,6 +1007,15 @@ function App() {
               ? `Replay Run #${selectedRunIndex}`
               : 'Latest Run'}
           </h3>
+
+          <div className="board-view-controls">
+            <button onClick={() => setBoardViewStage('preflop')}>Pre-Flop</button>
+            <button onClick={() => setBoardViewStage('flop')}>Flop</button>
+            <button onClick={() => setBoardViewStage('turn')}>Turn</button>
+            <button onClick={() => setBoardViewStage('river')}>River</button>
+            <button onClick={() => setBoardViewStage('all')}>Show All</button>
+          </div>
+
           {selectedRun && (
             <button
               type="button"
@@ -701,48 +1055,72 @@ function App() {
               <div className="board-flow">
                 <div className="burn-step">
                   <p>Burn</p>
-                  <div className="disabled-card-row">
-                    <PlayingCard code={displayRun.burnCards[0].code} />
+                  <div className="disabled-card-row board-card-placeholders">
+                    <div className="board-card-slot">
+                      {showBurnFlop && liveShowBurnFlop && (
+                        <PlayingCard code={displayRun.burnCards[0].code} />
+                      )}
+                    </div>
                   </div>
                 </div>
 
                 <div className="street-step flop-step">
                   <p>Flop</p>
-                  <div className="card-row">
+                  <div className="card-row board-card-placeholders">
                     {displayRun.flop.map((card) => (
-                      <PlayingCard key={card.code} code={card.code} />
+                      <div key={card.code} className="board-card-slot">
+                        {showFlop && liveShowFlop && (
+                          <PlayingCard code={card.code} />
+                        )}
+                      </div>
                     ))}
                   </div>
                 </div>
 
                 <div className="burn-step">
                   <p>Burn</p>
-                  <div className="disabled-card-row">
-                    <PlayingCard code={displayRun.burnCards[1].code} />
+                  <div className="disabled-card-row board-card-placeholders">
+                    <div className="board-card-slot">
+                      {showBurnTurn && liveShowBurnTurn && (
+                        <PlayingCard code={displayRun.burnCards[1].code} />
+                      )}
+                    </div>
                   </div>
                 </div>
 
                 <div className="street-step turn-step">
                   <p>Turn</p>
-                  <div className="card-row">
+                  <div className="card-row board-card-placeholders">
                     {displayRun.turn.map((card) => (
-                      <PlayingCard key={card.code} code={card.code} />
+                      <div key={card.code} className="board-card-slot">
+                        {showTurn && liveShowTurn && (
+                          <PlayingCard code={card.code} />
+                        )}
+                      </div>
                     ))}
                   </div>
                 </div>
 
                 <div className="burn-step">
                   <p>Burn</p>
-                  <div className="disabled-card-row">
-                    <PlayingCard code={displayRun.burnCards[2].code} />
+                  <div className="disabled-card-row board-card-placeholders">
+                    <div className="board-card-slot">
+                      {showBurnRiver && liveShowBurnRiver && (
+                        <PlayingCard code={displayRun.burnCards[2].code} />
+                      )}
+                    </div>
                   </div>
                 </div>
 
                 <div className="street-step river-step">
                   <p>River</p>
-                  <div className="card-row">
+                  <div className="card-row board-card-placeholders">
                     {displayRun.river.map((card) => (
-                      <PlayingCard key={card.code} code={card.code} />
+                      <div key={card.code} className="board-card-slot">
+                        {showRiver && liveShowRiver && (
+                          <PlayingCard code={card.code} />
+                        )}
+                      </div>
                     ))}
                   </div>
                 </div>
@@ -753,25 +1131,32 @@ function App() {
               <div className="result-section">
                 <h4>Result</h4>
 
-                <p>Hero Hand : {displayRun.heroHand.name}</p>
+                {liveShowResult ? (
+                  <>
+                    <p>Hero Hand : {displayRun.heroHand.name}</p>
 
-                <p>
-                  Winner :{' '}
-                  <span className="win-text">
-                    {displayRun.winners.join(', ')}
-                  </span>
-                </p>
+                    <p>
+                      Winner :{' '}
+                      <span className="win-text">
+                        {displayRun.winners.join(', ')}
+                      </span>
+                    </p>
 
-                {displayRun.playerResults.map((player) => (
-                  <p key={player.name}>
-                    {player.name} : {player.hand.name} -{' '}
-                    <span className={player.status === 'WIN' ? 'win-text' : 'lose-text'}>
-                      {player.status}
-                    </span>
-                  </p>
-                ))}
+                    {displayRun.playerResults.map((player) => (
+                      <p key={player.name}>
+                        {player.name} : {player.hand.name} -{' '}
+                        <span className={player.status === 'WIN' ? 'win-text' : 'lose-text'}>
+                          {player.status}
+                        </span>
+                      </p>
+                    ))}
+                  </>
+                ) : (
+                  <div className="result-waiting">
+                    Revealing...
+                  </div>
+                )}
               </div>
-
               <div className="deck-section">
                 <h4>Deck Count</h4>
 
@@ -796,23 +1181,24 @@ function App() {
 
           </div>
 
-          {displayRun.randomPlayers.length > 0 && (
-            <div className="random-box">
-              <h4>Random Players</h4>
-              <div className="random-grid">
-                {displayRun.randomPlayers.map((player) => (
-                  <div className="random-player-card" key={player.name}>
-                    <span>{player.name}</span>
-                    <div className="card-row disabled-card-row">
-                      {player.cards.map((card) => (
-                        <PlayingCard key={card.code} code={card.code} />
-                      ))}
+          {liveShowPlayers &&
+            displayRun.randomPlayers.length > 0 && (
+              <div className="random-box">
+                <h4>Random Players</h4>
+                <div className="random-grid">
+                  {displayRun.randomPlayers.map((player) => (
+                    <div className="random-player-card" key={player.name}>
+                      <span>{player.name}</span>
+                      <div className="card-row disabled-card-row">
+                        {player.cards.map((card) => (
+                          <PlayingCard key={card.code} code={card.code} />
+                        ))}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
-            </div>
-          )}
+            )}
         </section>
       )}
 
